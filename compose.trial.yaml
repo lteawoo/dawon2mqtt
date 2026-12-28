@@ -10,29 +10,54 @@ services:
       - "${D2M_BIND:-127.0.0.1}:${D2M_PORT:-21886}:1883"
     volumes:
       - ./trial:/settings:ro
+      - trial-clients:/run/clients
     entrypoint: ["/bin/sh","-ec"]
     command:
       - |
         umask 077
         cd /settings
-        printf '%s:%s\n' "$$(cat device)" "$$(cat plug.txt)" >/run/d2m/users
-        for role in receiver reporter observer; do
-          printf '%s:%s\n' "$$role" "$$(cat "$$role.txt")" >>/run/d2m/users
+        : > /run/d2m/users
+        for role in plug receiver reporter observer; do
+          dir=/run/d2m
+          user=$$role
+          case "$$role" in
+            receiver|reporter) dir=/run/clients ;;
+            plug) user=$$(cat device) ;;
+          esac
+          file="$$dir/$$role.txt"
+          if [ ! -s "$$file" ]; then
+            od -An -N16 -tx1 /dev/urandom | tr -d ' \n' > "$$file"
+          fi
+          test "$$(wc -c < "$$file")" -eq 32
+          printf '%s:%s\n' "$$user" "$$(cat "$$file")" >>/run/d2m/users
         done
         cp acl /run/d2m/acl
         cd /run/d2m
         mosquitto_passwd -U /run/d2m/users
         exec mosquitto -c /settings/broker.conf
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /run/clients/receiver.txt && test -s /run/clients/reporter.txt && kill -0 1"]
+      interval: 2s
+      retries: 10
   trial-adapter:
     build: .
-    image: dawon2mqtt:0.2.0rc1-trial
+    image: dawon2mqtt:local-trial
     user: "${D2M_UID:-1000}:${D2M_GID:-1000}"
-    depends_on: [meter-broker]
+    depends_on:
+      meter-broker:
+        condition: service_healthy
     read_only: true
     security_opt: ["no-new-privileges:true"]
     cap_drop: [ALL]
     tmpfs: ["/tmp:rw,nosuid,noexec,size=8m"]
     volumes:
       - ./trial/config.json:/config/config.json:ro
-      - ./trial/receiver.txt:/config/receiver.txt:ro
-      - ./trial/reporter.txt:/config/reporter.txt:ro
+      - trial-clients:/run/clients:ro
+
+volumes:
+  trial-clients:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: "size=1m,uid=${D2M_UID:-1000},gid=${D2M_GID:-1000},mode=0700,nosuid,nodev,noexec"

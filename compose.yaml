@@ -1,7 +1,7 @@
 services:
   adapter:
     build: .
-    image: dawon2mqtt:0.2.0rc1
+    image: dawon2mqtt:local
     restart: unless-stopped
     read_only: true
     cap_drop: [ALL]

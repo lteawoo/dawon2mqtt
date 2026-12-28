@@ -86,9 +86,10 @@ class Checks(unittest.TestCase):
             create(dest, self.desk.key)
             cfg = json.loads((dest / "config.json").read_text())
             self.assertFalse(configure(cfg)[0].control)
-            self.assertNotEqual(
-                (dest / "plug.txt").read_text(), (dest / "receiver.txt").read_text()
-            )
+            self.assertFalse(list(dest.glob("*.txt")))
+            for role, user in (("source", "receiver"), ("destination", "reporter")):
+                self.assertEqual(cfg[role]["password_file"], f"/run/clients/{user}.txt")
+            self.assertNotIn("topic write " + self.desk.tx, (dest / "acl").read_text())
             with self.assertRaises(FileExistsError):
                 create(dest, self.desk.key)
 
