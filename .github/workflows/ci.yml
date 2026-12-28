@@ -42,6 +42,28 @@ jobs:
       - run: docker compose config -q
       - run: docker build -t smoke .
       - run: docker run --rm --network none --read-only --cap-drop ALL -v "$PWD/examples:/samples:ro" smoke check -c /samples/config.json
+      - name: Check disposable credentials and broker recovery
+        run: |
+          export D2M_UID=$(id -u) D2M_GID=$(id -g)
+          docker run --rm --network none --user "$D2M_UID:$D2M_GID" -v "$PWD:/work" smoke init-trial --directory /work/trial --device DAWONDNS-B530_W-000000000001
+          export COMPOSE_FILE=compose.trial.yaml
+          trap 'docker compose down -v' EXIT
+          docker compose up -d --build
+          check_adapter() {
+            for i in {1..20}; do
+              if docker compose exec -T trial-adapter dawon2mqtt status --health /tmp/health.json >/dev/null 2>&1; then return 0; fi
+              sleep 2
+            done
+            docker compose ps -a
+            return 1
+          }
+          check_adapter
+          docker compose stop meter-broker
+          sleep 3
+          if docker compose exec -T trial-adapter dawon2mqtt status --health /tmp/health.json >/dev/null; then exit 1; fi
+          docker compose start meter-broker
+          check_adapter
+          test -z "$(find trial -name '*.txt')"
 
   release:
     needs: [test, container]

@@ -29,7 +29,7 @@ docker compose -f compose.trial.yaml exec trial-adapter dawon2mqtt status --heal
 docker compose -f compose.trial.yaml down
 ```
 
-The generated `trial/` folder contains unique passwords and an access policy. The test broker binds to loopback on port 21886 by default and uses plaintext MQTT. Leave this binding unchanged. Wait for the broker connections to come up before checking status. The fixture ID has no physical sender, so expect no live measurements. The offline demo runs independently. Stopping Compose leaves the private files on disk.
+The generated `trial/` folder holds settings and the access policy. On Linux, Compose generates disposable credentials on tmpfs. Stopping the broker invalidates the plug and observer passwords. Adapter credentials last while the shared tmpfs is mounted. Do not reuse an older trial directory. The broker uses plaintext MQTT on loopback port 21886. Leave this binding unchanged. Wait for connections before checking status. No physical device is expected.
 
 ## Receiving reports from a compatible broker
 

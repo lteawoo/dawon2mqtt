@@ -1,7 +1,6 @@
 """Generate an independent, password-protected receiver for one device."""
 
 import json
-import secrets
 from pathlib import Path
 
 from .protocol import Device
@@ -17,9 +16,6 @@ def create(directory, key):
         path.touch(mode=0o600, exist_ok=False)
         path.write_text(value, encoding="utf-8")
 
-    passwords = {user: secrets.token_hex(16) for user in (key, "receiver", "reporter", "observer")}
-    for user, value in passwords.items():
-        write(("plug" if user == key else user) + ".txt", value)
     write(
         "broker.conf",
         """listener 1883
@@ -40,7 +36,6 @@ topic read {d.tx}/#
 
 user receiver
 topic read {d.rx}#
-topic write {d.tx}
 
 user reporter
 topic write dawon2mqtt/trial/#
@@ -58,7 +53,7 @@ topic read homeassistant/+/dawon2mqtt_trial_plug/+/config
             "host": "meter-broker",
             "port": 1883,
             "username": user,
-            "password_file": "/config/" + user + ".txt",
+            "password_file": "/run/clients/" + user + ".txt",
             "allow_lan_plaintext": True,
         }
 
