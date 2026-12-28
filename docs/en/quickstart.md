@@ -29,6 +29,20 @@ Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Compare the r
 
 For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 미리보기** tab generates a configuration preview in your browser. It never applies changes.
 
+## Before starting the collector
+
+Run this from the collector’s working directory as its service account. Use the same paths as `serve`. Omit `--state` if you do not use checkpoints.
+
+```sh
+dawon2mqtt doctor -c config.json --health health.json --state state.json
+```
+
+The command reads local files only. It returns exit code 1 and recovery hints under `issues` when a check fails. Review the counts for relay control, polling and clock replies before starting. A successful result does not verify MQTT login, actual writes or device activity. The example configuration deliberately references missing credentials.
+
+- **source / destination** — Check password files and CA certificates for the device broker and Home Assistant broker respectively.
+- **outputs** — Use dedicated files in writable folders. Both `doctor` and `serve` reject symbolic links, hard-linked output files and collisions with the setup backup, lock, broker list or temporary `.next` paths.
+- **state** — Preserve the old checkpoint. Restore the matching configuration or select a new checkpoint path after changing devices. Run the check again before restarting.
+
 ## Add devices from a local file
 
 After building the UI, stop the demo. Run these commands from the repository root with a fresh, private `local` directory.

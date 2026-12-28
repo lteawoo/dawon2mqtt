@@ -12,6 +12,7 @@ def main():
         "operation",
         choices=[
             "check",
+            "doctor",
             "serve",
             "status",
             "identify",
@@ -57,6 +58,14 @@ def main():
     )
     p.add_argument("--apply-cleanup", action="store_true")
     args = p.parse_args()
+    if args.operation == "doctor":
+        from .doctor import diagnose
+
+        report = diagnose(args.config, args.health, args.state)
+        print(json.dumps(report, indent=2))
+        if not report["ready"]:
+            raise SystemExit(1)
+        return
     if args.operation in ("discover", "cleanup"):
         from .watch import cleanup, observe
 
@@ -138,27 +147,10 @@ def main():
     cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
     devices = configure(cfg)
     if args.operation == "serve":
-        paths = [
-            args.config,
-            args.health,
-            args.state,
-            *[
-                Path(ep[k])
-                for ep in (cfg["source"], cfg["destination"])
-                for k in ("ca", "password_file")
-                if ep.get(k)
-            ],
-        ]
-        for path in (args.health, args.state):
-            if path:
-                paths.append(path.with_name(path.name + ".next"))
-        resolved = [path.resolve() for path in paths if path]
-        for path in (args.health, args.state):
-            if path and (
-                resolved.count(path.resolve()) != 1
-                or resolved.count(path.with_name(path.name + ".next").resolve()) != 1
-            ):
-                p.error("health and state need distinct dedicated paths")
+        from .doctor import distinct_paths
+
+        if not distinct_paths(args.config, cfg, args.health, args.state):
+            p.error("health and state need distinct dedicated paths")
         run(cfg, args.health, args.state)
     else:
         print(

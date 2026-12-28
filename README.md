@@ -27,6 +27,8 @@ Open [the local dashboard](http://127.0.0.1:8766/) on the same computer. The dem
 
 Use the [setup guide](docs/en/quickstart.md#add-devices-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
 
+Before starting the collector, [run the offline checks](docs/en/quickstart.md#before-starting-the-collector) to catch missing credentials, output conflicts and mismatched checkpoints.
+
 ## Device profiles
 
 A profile describes the device type, its channels and the fields each channel provides. Only the Wi-Fi plugs below have protocol support. Multi-channel examples use simulated data only.
