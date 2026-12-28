@@ -12,7 +12,10 @@ COPY pyproject.toml README.md LICENSE ./
 COPY --from=ui /ui/dist/index.html ./frontend/dist/
 COPY frontend/SHADCN-LICENSE.md ./frontend/
 COPY dawon2mqtt ./dawon2mqtt
-RUN pip install --no-cache-dir --disable-pip-version-check --prefix=/install .
+RUN python -m pip wheel --no-cache-dir --disable-pip-version-check --wheel-dir=/wheels .
+WORKDIR /install
+RUN python -m pip install --no-index --no-cache-dir --no-deps --prefix=/install /wheels/*.whl && \
+    test -s /install/lib/python*/site-packages/dawon2mqtt/web/dist/index.html
 FROM python:3.12-slim
 COPY --from=build /install /usr/local
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1

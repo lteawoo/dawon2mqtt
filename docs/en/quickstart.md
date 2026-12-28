@@ -29,6 +29,23 @@ Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Select a plug
 
 For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 준비** tab generates a configuration preview in your browser. It never applies changes.
 
+## Add plugs from a local file
+
+After building the UI, stop the demo. Run these commands from the repository root with a fresh, private `local` directory.
+
+```sh
+python -c "from pathlib import Path; Path('local').mkdir(mode=0o700, exist_ok=True)"
+dawon2mqtt dashboard --setup-config local/practice.json --inventory integration/config.json --ui-dir frontend/dist
+```
+
+1. Open the [dashboard](http://127.0.0.1:8766/) and select a sample plug. The inventory is an adapter configuration file. The dashboard reads the list locally without scanning the network or pairing devices.
+2. Review the selection and save within five minutes. The first save copies broker and instance settings from the inventory. Later saves keep existing settings and add only the selected plugs. New plugs start in passive mode even if the inventory enables control. If the files change, reload and review again.
+3. Undo the last save to restore the previous file. Undoing the first save removes the newly created file. The dashboard keeps one unencrypted backup beside the target and checks that the saved file still matches before restoring it.
+
+For your own plugs, prepare an inventory using [the example](../../examples/config.json) with verified topic keys, unique aliases and your broker settings. Use a different target from the practice file. By default the dashboard checks local settings and any referenced CA or password files. Add `--check-connections` to test TCP and, if configured, TLS at startup. This does not test MQTT login or publish messages. To see measurements, pass `--health` with a separate collector report.
+
+Saving only changes a file. Restart the collector separately with the saved configuration. If the device list changes, use a fresh `--state` path and keep the previous checkpoint for rollback.
+
 ## Read-only status API
 
 Run `dawon2mqtt dashboard --demo` and open [the status endpoint](http://127.0.0.1:8766/api/v1/status). For local measurements, replace `--demo` with `--health /path/to/health.json`. Keep this unauthenticated server on the same computer. Do not forward its port.

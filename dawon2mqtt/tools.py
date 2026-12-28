@@ -1,10 +1,12 @@
 import json
+import secrets
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .protocol import packet, profile
 from .service import Adapter, configure
+from .setup import Conflict, Setup
 from .status import public_status, unavailable
 
 
@@ -127,7 +129,17 @@ def snapshot(doc):
     return doc
 
 
-def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
+def dashboard_server(
+    path,
+    port,
+    demo,
+    ui_dir=None,
+    *,
+    legacy=False,
+    setup_config=None,
+    inventory=None,
+    check_connections=False,
+):
     fixture = simulate() if demo else None
     package = Path(__file__).parent
     bundled = package / "web" / "dist" / "index.html"
@@ -140,6 +152,15 @@ def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
     if index.is_symlink() or not index.is_file():
         raise ValueError("dashboard requires a trusted regular index.html")
     page = index.read_bytes()
+    setup = None
+    if setup_config is not None:
+        if demo or legacy or index == package / "index.html":
+            raise ValueError("guided setup needs a built dashboard without --demo or --legacy")
+        if path.resolve() == setup_config.resolve() or index.resolve() == setup_config.resolve():
+            raise ValueError("use a dedicated setup configuration")
+        setup = Setup(setup_config, inventory, check_connections)
+    elif inventory is not None or check_connections:
+        raise ValueError("--inventory and --check-connections require --setup-config")
 
     def read_report():
         if fixture is not None:
@@ -152,13 +173,56 @@ def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
         def log_message(self, *args):
             pass
 
+        def local(self, write=False):
+            host = f"127.0.0.1:{self.server.server_port}"
+            origins = self.headers.get_all("Origin", [])
+            return (
+                self.headers.get_all("Host") == [host]
+                and (origins == ["http://" + host] or (not write and not origins))
+                and self.headers.get("Sec-Fetch-Site") in (None, "same-origin", "none")
+            )
+
+        def send_json(self, body, code=200):
+            self.respond(json.dumps(body, allow_nan=False).encode(), "application/json", code)
+
+        def do_POST(self):
+            if self.path != "/api/v1/setup":
+                return self.send_error(501)
+            if setup is None or not self.local(write=True):
+                return self.send_json({"error": "forbidden"}, 403)
+            tokens = self.headers.get_all("X-Setup-Token", [])
+            if len(tokens) != 1 or not secrets.compare_digest(
+                tokens[0].encode(), setup.token.encode()
+            ):
+                return self.send_json({"error": "forbidden"}, 403)
+            if (
+                self.headers.get_content_type() != "application/json"
+                or self.headers.get("Transfer-Encoding")
+                or len(self.headers.get_all("Content-Length", [])) != 1
+            ):
+                return self.send_json({"error": "invalid"}, 400)
+            try:
+                length = int(self.headers["Content-Length"])
+                if not 0 < length <= 65536:
+                    raise ValueError
+                self.connection.settimeout(5)
+                raw = self.rfile.read(length)
+                if len(raw) != length:
+                    raise ValueError
+                result = setup.transact(json.loads(raw))
+            except Conflict:
+                return self.send_json({"error": "stale"}, 409)
+            except OSError:
+                return self.send_json({"error": "write_failed"}, 500)
+            except (ValueError, TypeError, KeyError, AttributeError, OverflowError, RecursionError):
+                return self.send_json({"error": "invalid"}, 400)
+            self.send_json(result)
+
         def do_GET(self):
-            if self.headers.get(
-                "Host"
-            ) != f"127.0.0.1:{self.server.server_port}" or self.headers.get(
-                "Sec-Fetch-Site"
-            ) not in (None, "same-origin", "none"):
+            if not self.local():
                 return self.send_error(403)
+            if self.path == "/api/v1/setup":
+                return self.send_json(setup.snapshot() if setup else {"enabled": False})
             if self.path == "/":
                 data = page
                 kind = "text/html"
@@ -184,7 +248,10 @@ def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
                 kind = "application/json"
             else:
                 return self.send_error(404)
-            self.send_response(200)
+            self.respond(data, kind)
+
+        def respond(self, data, kind, code=200):
+            self.send_response(code)
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
@@ -199,7 +266,26 @@ def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-def dashboard(path, port, demo, ui_dir=None, *, legacy=False):
-    with dashboard_server(path, port, demo, ui_dir, legacy=legacy) as server:
+def dashboard(
+    path,
+    port,
+    demo,
+    ui_dir=None,
+    *,
+    legacy=False,
+    setup_config=None,
+    inventory=None,
+    check_connections=False,
+):
+    with dashboard_server(
+        path,
+        port,
+        demo,
+        ui_dir,
+        legacy=legacy,
+        setup_config=setup_config,
+        inventory=inventory,
+        check_connections=check_connections,
+    ) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
