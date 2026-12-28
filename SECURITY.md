@@ -1,0 +1,21 @@
+# Security
+
+## Reporting a problem
+
+Use [GitHub private vulnerability reporting](https://github.com/lteawoo/dawon2mqtt/security/advisories/new) when available. If the form is unavailable, request a private contact method in a public issue without including any technical details of the vulnerability.
+
+Provide the affected version, expected and observed behavior, and a minimal example with synthetic values. Omit real SSIDs, device IDs, addresses, broker credentials, telemetry, original logs and screenshots. Rotate any credentials already disclosed.
+
+The current development branch is the target for security fixes during the preview. No previous version has a guaranteed maintenance window.
+
+## Operating boundaries
+
+- Keep the dashboard on the local machine. It has no authentication. Do not forward the port, expose it through a proxy, or point it at untrusted files.
+- Use a dedicated service account. Keep health files, backup data, checkpoints and broker credentials in private directories. Use separate read-only mounts for the configuration and credentials.
+- Prefer TLS with an explicit CA and separate broker accounts. Restrict each account to the topics it needs. A publisher allowed to write to the command topic can request a real power change when control is enabled.
+- The setup access point and the trial MQTT transport use plaintext. Never enter production credentials. Use only an isolated, disposable test network and an unloaded spare plug. Server changes can require vendor re-enrollment.
+- Do not use relay control for critical equipment. A command timeout does not establish the physical state. Verify it independently.
+
+## 보안 신고
+
+가능하면 위의 비공개 신고 양식을 이용하세요. 양식을 사용할 수 없다면 공개 이슈에서 비공개 연락 방법만 요청하세요. 기기 식별자, 실제 계정 정보, 원본 로그는 올리지 마세요. 로컬 진단 화면에는 인증이 없으므로 외부에 노출하지 마세요.

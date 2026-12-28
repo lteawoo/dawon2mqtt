@@ -1,0 +1,135 @@
+import argparse
+import json
+import time
+from pathlib import Path
+
+from .service import configure, run
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument(
+        "operation",
+        choices=[
+            "check",
+            "serve",
+            "status",
+            "identify",
+            "pair",
+            "init-trial",
+            "audit",
+            "simulate",
+            "dashboard",
+            "backup",
+            "restore",
+            "profile",
+        ],
+    )
+    p.add_argument("--directory", default="trial")
+    p.add_argument("--host", default="192.168.43.1")
+    p.add_argument("--device")
+    p.add_argument("--firmware")
+    p.add_argument("--broker")
+    p.add_argument("--port", type=int, default=1883)
+    p.add_argument("-c", "--config", type=Path, default=Path("config.json"))
+    p.add_argument("--health", type=Path, default=Path("health.json"))
+    p.add_argument("--state", type=Path)
+    p.add_argument("--output", type=Path)
+    p.add_argument("--mode", choices=["unknown", "total", "delta"], default="unknown")
+    p.add_argument("--baseline")
+    p.add_argument("--seconds", type=int, default=3600)
+    p.add_argument("--size", type=int, default=2)
+    p.add_argument("--demo", action="store_true")
+    p.add_argument("--http-port", type=int, default=8766)
+    args = p.parse_args()
+    import sys
+
+    from .meter import Meter
+    from .protocol import profile
+    from .tools import dashboard, simulate, snapshot, transfer
+
+    if args.operation == "profile":
+        if not args.device:
+            p.error("provide model with --device")
+        print(profile(args.device, args.firmware))
+        return
+    if args.operation == "audit":
+        print(
+            json.dumps(
+                Meter().audit(
+                    (json.loads(line) for line in sys.stdin if line.strip()),
+                    args.mode,
+                    args.baseline,
+                )
+            )
+        )
+        return
+    if args.operation == "simulate":
+        print(json.dumps(simulate(args.seconds, args.size)))
+        return
+    if args.operation == "dashboard":
+        dashboard(args.health, args.http_port, args.demo)
+        return
+    if args.operation in ("backup", "restore"):
+        if not args.output:
+            p.error("specify a new --output file")
+        transfer(args.config, args.output, args.operation == "backup")
+        return
+    if args.operation == "init-trial":
+        from .trial import create
+
+        if not args.device:
+            p.error("supply a device key")
+        create(args.directory, args.device)
+        return
+    if args.operation in ("identify", "pair"):
+        from .pair import setup
+
+        try:
+            setup(args)
+        except (ValueError, OSError, EOFError):
+            p.error(
+                "Setup not confirmed. Check the device, firmware, AP and broker settings before retrying."
+            )
+        return
+    if args.operation == "status":
+        info = json.loads(args.health.read_text())
+        print(json.dumps(snapshot(info), indent=2))
+        if not (0 <= time.time() - info["at"] < 15 and info["source"] and info["destination"]):
+            raise SystemExit(1)
+        return
+    cfg = json.loads(args.config.read_text(encoding="utf-8-sig"))
+    devices = configure(cfg)
+    if args.operation == "serve":
+        paths = [
+            args.config,
+            args.health,
+            args.state,
+            *[
+                Path(ep[k])
+                for ep in (cfg["source"], cfg["destination"])
+                for k in ("ca", "password_file")
+                if ep.get(k)
+            ],
+        ]
+        for path in (args.health, args.state):
+            if path:
+                paths.append(path.with_name(path.name + ".next"))
+        resolved = [path.resolve() for path in paths if path]
+        for path in (args.health, args.state):
+            if path and (
+                resolved.count(path.resolve()) != 1
+                or resolved.count(path.with_name(path.name + ".next").resolve()) != 1
+            ):
+                p.error("health and state need distinct dedicated paths")
+        run(cfg, args.health, args.state)
+    else:
+        print(
+            json.dumps(
+                {"devices": len(devices), "command_enabled": sum(d.control for d in devices)}
+            )
+        )
+
+
+if __name__ == "__main__":
+    main()

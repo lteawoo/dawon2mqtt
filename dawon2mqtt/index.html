@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  />
+  <title>Dawon2MQTT · 연결 진단</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: radial-gradient(at 90% 0, #d2efeb, transparent 48%), #f2f5fa;
+      min-height: 100vh;
+      color: #152e3a;
+      font:
+        15px/1.55 system-ui,
+        sans-serif;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    main {
+      max-width: 980px;
+      margin: auto;
+      padding: 36px 20px;
+    }
+    header,
+    nav,
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      margin-bottom: 28px;
+    }
+    b {
+      letter-spacing: -0.04em;
+      font-size: 19px;
+    }
+    small,
+    dt {
+      color: #48626c;
+      font-size: 14px;
+    }
+    h1 {
+      font-size: clamp(24px, 4vw, 32px);
+      letter-spacing: -0.06em;
+      margin: 12px 0 18px;
+    }
+    h2 {
+      font-size: 18px;
+      margin: 0;
+    }
+    nav {
+      justify-content: start;
+      gap: 4px;
+    }
+    button,
+    input,
+    select {
+      border: 0;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font: inherit;
+      color: inherit;
+      background: #e3ecef;
+      min-height: 44px;
+      max-width: 100%;
+    }
+    button {
+      cursor: pointer;
+      background: transparent;
+      font-weight: 600;
+    }
+    button[aria-pressed="true"] {
+      background: #105f5a;
+      color: white;
+    }
+    article {
+      background: #ffffffd6;
+      border-radius: 22px;
+      padding: 22px;
+      box-shadow: 0 8px 30px #25465608;
+      min-width: 0;
+    }
+    .grid {
+      display: grid;
+      align-items: start;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+      gap: 16px;
+    }
+    output {
+      display: block;
+      font-size: 32px;
+      font-weight: 650;
+      margin: 16px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    em {
+      font-style: normal;
+      font-size: 13px;
+      color: #105951;
+      background: #def4ef;
+      padding: 5px 10px;
+      border-radius: 22px;
+    }
+    em.warn {
+      background: #ffefd8;
+      color: #834102;
+    }
+    dl {
+      margin: 0;
+    }
+    dd {
+      margin: 0;
+      text-align: right;
+      font-weight: 550;
+    }
+    dl .row {
+      padding: 9px 0;
+      border-top: 1px solid #dde6eb;
+    }
+    details {
+      margin-top: 10px;
+    }
+    summary {
+      cursor: pointer;
+      color: #13584f;
+      padding: 11px 0;
+    }
+    label {
+      display: grid;
+      gap: 6px;
+      margin: 15px 0;
+    }
+    pre {
+      white-space: pre-wrap;
+      word-break: break-all;
+      background: #edf3f6;
+      padding: 14px;
+      border-radius: 12px;
+    }
+    footer {
+      margin-top: 20px;
+      color: #48626c;
+      font-size: 13px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 500px) {
+      main {
+        padding: 20px 14px;
+      }
+      article {
+        padding: 18px;
+      }
+      button {
+        padding: 9px 12px;
+      }
+      header {
+        margin-bottom: 16px;
+      }
+    }
+  </style>
+  <main>
+    <header><b>Dawon2MQTT</b><em id="badge">확인 중</em></header>
+    <nav>
+      <button aria-pressed="true">기기</button><button>연결 진단</button
+      ><button>설정 준비</button>
+    </nav>
+    <section>
+      <h1>플러그 상태</h1>
+      <div class="grid" id="devices"></div>
+    </section>
+    <section hidden>
+      <h1>연결 진단</h1>
+      <div class="grid">
+        <article>
+          <h2>MQTT 연결</h2>
+          <p id="connection"></p>
+          <small>브로커 연결은 플러그의 전원 상태와 별개입니다.</small>
+        </article>
+        <article>
+          <h2>메시지 처리</h2>
+          <div id="counts"></div>
+        </article>
+      </div>
+    </section>
+    <section hidden>
+      <h1>읽기 전용 설정 준비</h1>
+      <div class="grid">
+        <article>
+          <h2>1　기기 확인</h2>
+          <label
+            >모델<select id="model">
+              <option>B530_W</option>
+              <option>B530_WE</option>
+              <option>B540_W</option>
+              <option>B540_WE</option>
+              <option>M130</option>
+            </select></label
+          >
+          <label
+            >기기 별칭<input id="alias" value="desk" maxlength="40"
+          /></label>
+          <label
+            >기기 식별자 끝 12자리<input
+              id="serial"
+              placeholder="영문 A~F와 숫자"
+              maxlength="12"
+              autocomplete="off"
+          /></label>
+          <small
+            >기존 플러그를 초기화하지 마세요. 호환 메시지를 이미 보내는
+            기기에서만 사용할 수 있습니다.</small
+          >
+        </article>
+        <article>
+          <h2>2　MQTT 설정</h2>
+          <label
+            >기기 브로커<input
+              id="source"
+              value="devices.example.invalid" /></label
+          ><label
+            >HA 브로커<input id="destination" value="ha.example.invalid"
+          /></label>
+          <small
+            >TLS 8883 기준입니다. 인증 파일은 실행 환경에 따로
+            준비하세요.</small
+          >
+        </article>
+      </div>
+      <p id="hint"></p>
+      <pre id="config" hidden></pre>
+    </section>
+    <footer id="info" role="status"></footer>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id),
+      buttons = [...document.querySelectorAll("button")];
+    buttons.forEach(
+      (b, i) =>
+        (b.onclick = () => {
+          document.querySelectorAll("section").forEach((s, j) => {
+            s.hidden = i !== j;
+            buttons[j].setAttribute("aria-pressed", String(i === j));
+          });
+        }),
+    );
+    function plan() {
+      const model = $("model").value,
+        alias = $("alias").value,
+        serial = $("serial").value;
+      const config = { instance: "meter" };
+      for (const id of ["source", "destination"])
+        config[id] = {
+          host: $(id).value,
+          port: 8883,
+          username: id,
+          password_file: "/config/" + id + ".txt",
+          ca: "/config/" + id + ".crt",
+        };
+      const message =
+        model === "M130"
+          ? "M130은 지원하지 않습니다. 펌웨어 번호만으로 모델을 판별할 수 없습니다."
+          : !/^(?:[a-z][a-z0-9_]{0,39})$/.test(alias)
+            ? "별칭은 영문 소문자로 시작하고 숫자와 밑줄을 쓸 수 있습니다."
+            : !/^[a-fA-F0-9]{12}$/.test(serial)
+              ? "식별자를 입력하면 설정을 미리 볼 수 있습니다."
+              : ["source", "destination"].some(
+                    (id) =>
+                      !/^[a-zA-Z0-9][a-zA-Z0-9.-]*$/.test(config[id].host),
+                  )
+                ? "브로커 주소를 확인하세요."
+                : "";
+      config.devices = [
+        {
+          alias,
+          name: alias,
+          key: "DAWONDNS-" + model + "-" + serial,
+          ttl: 600,
+        },
+      ];
+      $("hint").textContent =
+        message ||
+        "config.json 미리보기 · 이 화면에서는 설정을 적용하거나 전원을 조작하지 않습니다.";
+      $("config").hidden = !!message;
+      $("config").textContent = message ? "" : JSON.stringify(config, null, 2);
+    }
+    document
+      .querySelectorAll("input,select")
+      .forEach((e) => (e.oninput = plan));
+    plan();
+    function el(parent, tag, t = "", c = "") {
+      const e = document.createElement(tag);
+      e.className = c;
+      e.textContent = t;
+      parent.append(e);
+      return e;
+    }
+    function rows(parent, obj) {
+      const dl = el(parent, "dl");
+      for (const [k, v] of Object.entries(obj)) {
+        const r = el(dl, "div", "", "row");
+        el(r, "dt", k);
+        el(r, "dd", String(v));
+      }
+    }
+    const names = {
+      ok: "유효함",
+      stopped: "수집 중단",
+      expired: "유효 시간 초과",
+      partial: "전력 대기",
+      waiting: "첫 수신 대기",
+      broker: "기기 연결 끊김",
+      conflict: "모델 불일치",
+    };
+    const fmt = (n) =>
+      n == null
+        ? "—"
+        : [
+            Math.floor(n / 3600) + "시간",
+            Math.floor((n % 3600) / 60) + "분",
+            Math.floor(n % 60) + "초",
+          ]
+            .filter((s) => !s.startsWith("0"))
+            .join(" ") || "0초";
+    function render(data) {
+      const focus = document.activeElement?.closest("details")?.dataset.key;
+      const open = new Set(
+        [...document.querySelectorAll("details[open]")].map(
+          (d) => d.dataset.key,
+        ),
+      );
+      $("devices").replaceChildren();
+      $("counts").replaceChildren();
+      $("badge").textContent = data.demo ? "모의 데이터" : "읽기 전용";
+      for (const [key, d] of Object.entries(data.devices)) {
+        const a = el($("devices"), "article"),
+          r = el(a, "div", "", "row");
+        el(r, "h2", key);
+        el(r, "em", names[d.diagnosis], d.diagnosis === "ok" ? "" : "warn");
+        el(
+          a,
+          "small",
+          d.model.replace("_", "-") + " · " + (d.firmware || "버전 미확인"),
+        );
+        el(a, "output", d.values.power == null ? "— W" : d.values.power + " W");
+        rows(a, {
+          전원: { ON: "켜짐", OFF: "꺼짐" }[d.values.relay] || "미확인",
+          "마지막 전력값 경과": fmt(d.age_s.power),
+          "시각 기준":
+            { source: "기기", receipt: "수신" }[d.clock.power] || "—",
+        });
+        const more = el(a, "details");
+        more.dataset.key = key;
+        more.open = open.has(key);
+        el(more, "summary", "계측 상세");
+        const m = d.meter;
+        rows(more, {
+          전압: (d.values.voltage ?? "—") + " V",
+          전류: (d.values.current ?? "—") + " A",
+          역률: (d.values.factor ?? "—") + " %",
+          "유효 시간": fmt(d.ttl),
+          "최근 최장 간격": fmt(m.max_s),
+          "권장 유효 시간": fmt(m.suggested_ttl_s),
+          "추정 사용량":
+            (m.estimated_kwh == null ? "—" : m.estimated_kwh.toFixed(4)) +
+            " kWh",
+          "계산한 시간": fmt(m.covered_s),
+          "제외한 공백": fmt(m.skipped_s),
+        });
+      }
+      rows($("connection"), {
+        "기기 브로커": data.source ? "연결됨" : "연결 안 됨",
+        "HA 브로커": data.destination ? "연결됨" : "연결 안 됨",
+      });
+      const c = data.counts;
+      rows($("counts"), {
+        "수신 항목": c.accepted || 0,
+        "이전 시각·중복": c.old || 0,
+        "보관·재전송 등 제외": c.ignored || 0,
+        "형식 오류": c.malformed || 0,
+        "미확인 전력량": c.unclassified_energy || 0,
+        "전송 오류": c.output_error || 0,
+      });
+      if (focus)
+        Array.from(document.querySelectorAll("details"))
+          .find((e) => e.dataset.key === focus)
+          ?.querySelector("summary")
+          .focus({ preventScroll: true });
+      $("info").textContent = data.demo
+        ? "모의 시험 · 실제 플러그와 연결되지 않았습니다."
+        : "최근 진단 " + new Date(data.at * 1000).toLocaleTimeString("ko-KR");
+    }
+    async function refresh() {
+      try {
+        const r = await fetch("/status");
+        if (!r.ok) throw Error();
+        render(await r.json());
+      } catch {
+        $("devices").replaceChildren();
+        $("counts").replaceChildren();
+        $("connection").replaceChildren();
+        $("badge").textContent = "수신 대기";
+        $("info").textContent =
+          "진단 파일을 읽을 수 없습니다. 수집기와 파일 경로를 확인하세요.";
+      } finally {
+        if ($("badge").textContent !== "모의 데이터") setTimeout(refresh, 5000);
+      }
+    }
+    refresh();
+  </script>
+</html>

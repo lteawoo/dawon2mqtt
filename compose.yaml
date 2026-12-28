@@ -1,0 +1,18 @@
+services:
+  adapter:
+    build: .
+    image: dawon2mqtt:0.2.0rc1
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=8m"]
+    mem_limit: 96m
+    cpus: 0.3
+    volumes:
+      - ./local:/config:ro
+    healthcheck:
+      test: ["CMD","dawon2mqtt","status","--health","/tmp/health.json"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

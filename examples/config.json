@@ -1,0 +1,33 @@
+{
+  "instance": "meter",
+  "source": {
+    "host": "devices.example.invalid",
+    "port": 8883,
+    "username": "receiver",
+    "password_file": "/config/source.txt",
+    "ca": "/config/source.crt"
+  },
+  "destination": {
+    "host": "ha.example.invalid",
+    "port": 8883,
+    "username": "reporter",
+    "password_file": "/config/destination.txt",
+    "ca": "/config/destination.crt"
+  },
+  "devices": [
+    {
+      "alias": "desk",
+      "name": "Desk",
+      "key": "DAWONDNS-B530_W-000000000001",
+      "ttl": 600
+    },
+    {
+      "alias": "work",
+      "name": "Work",
+      "key": "DAWONDNS-B540_W-000000000002",
+      "ttl": 240,
+      "poll": 0,
+      "control": false
+    }
+  ]
+}

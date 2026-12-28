@@ -1,0 +1,38 @@
+services:
+  meter-broker:
+    image: eclipse-mosquitto:2
+    user: "${D2M_UID:-1000}:${D2M_GID:-1000}"
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    tmpfs: ["/run/d2m:rw,nosuid,noexec,size=1m,uid=${D2M_UID:-1000},gid=${D2M_GID:-1000}", "/tmp:rw,nosuid,noexec,size=1m"]
+    ports:
+      - "${D2M_BIND:-127.0.0.1}:${D2M_PORT:-21886}:1883"
+    volumes:
+      - ./trial:/settings:ro
+    entrypoint: ["/bin/sh","-ec"]
+    command:
+      - |
+        umask 077
+        cd /settings
+        printf '%s:%s\n' "$$(cat device)" "$$(cat plug.txt)" >/run/d2m/users
+        for role in receiver reporter observer; do
+          printf '%s:%s\n' "$$role" "$$(cat "$$role.txt")" >>/run/d2m/users
+        done
+        cp acl /run/d2m/acl
+        cd /run/d2m
+        mosquitto_passwd -U /run/d2m/users
+        exec mosquitto -c /settings/broker.conf
+  trial-adapter:
+    build: .
+    image: dawon2mqtt:0.2.0rc1-trial
+    user: "${D2M_UID:-1000}:${D2M_GID:-1000}"
+    depends_on: [meter-broker]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    tmpfs: ["/tmp:rw,nosuid,noexec,size=8m"]
+    volumes:
+      - ./trial/config.json:/config/config.json:ro
+      - ./trial/receiver.txt:/config/receiver.txt:ro
+      - ./trial/reporter.txt:/config/reporter.txt:ro

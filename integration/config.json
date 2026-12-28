@@ -1,0 +1,28 @@
+{
+  "instance": "trial",
+  "source": {
+    "host": "127.0.0.1",
+    "port": 21884
+  },
+  "destination": {
+    "host": "127.0.0.1",
+    "port": 21883
+  },
+  "devices": [
+    {
+      "alias": "desk",
+      "name": "Desk",
+      "key": "DAWONDNS-B530_W-000000000001",
+      "ttl": 30
+    },
+    {
+      "alias": "work",
+      "name": "Work",
+      "key": "DAWONDNS-B540_W-000000000002",
+      "poll": 15,
+      "ttl": 30,
+      "control": true,
+      "sync_clock": true
+    }
+  ]
+}
