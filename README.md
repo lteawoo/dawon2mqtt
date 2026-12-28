@@ -23,6 +23,10 @@ dawon2mqtt dashboard --demo
 
 Open [the local dashboard](http://127.0.0.1:8766/) on the same computer. The demo needs no devices or broker. Stop it with Ctrl+C. To open the original MQTT setup wizard, run `dawon2mqtt dashboard --demo --legacy`.
 
+## Add plugs from a local file
+
+Use the [setup guide](docs/en/quickstart.md#add-plugs-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
+
 ## Device profiles
 
 | Profile | Behavior |
