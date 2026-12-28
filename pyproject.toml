@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -10,7 +10,7 @@ dependencies = ["paho-mqtt>=2.1,<3"]
 description = "Local plug data adapter for MQTT and Home Assistant"
 readme = "README.md"
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "frontend/SHADCN-LICENSE.md"]
 
 [project.urls]
 Repository = "https://github.com/lteawoo/dawon2mqtt"
@@ -21,10 +21,13 @@ Documentation = "https://github.com/lteawoo/dawon2mqtt/tree/main/docs"
 dawon2mqtt = "dawon2mqtt.cli:main"
 
 [tool.setuptools]
-packages = ["dawon2mqtt"]
+packages = ["dawon2mqtt", "dawon2mqtt.web"]
+package-dir = {"dawon2mqtt.web" = "frontend"}
+include-package-data = false
 
 [tool.setuptools.package-data]
 dawon2mqtt = ["index.html"]
+"dawon2mqtt.web" = ["dist/index.html"]
 
 [tool.ruff]
 target-version = "py311"

@@ -3,7 +3,18 @@
 import math
 import time
 
-from .protocol import FIELDS, KEY, SLUG
+from .protocol import FIELDS, KEY, SLUG, VERSION
+
+COUNTERS = (
+    "accepted",
+    "ignored",
+    "malformed",
+    "old",
+    "output_error",
+    "model_conflict",
+    "unclassified_energy",
+)
+METER_KEYS = ("estimated_kwh", "covered_s", "skipped_s", "p95_s", "max_s", "samples")
 
 
 def unavailable(status):
@@ -15,6 +26,7 @@ def unavailable(status):
         "stale": True,
         "connections": [{"id": key, "status": status} for key in ("source", "destination")],
         "devices": [],
+        "counts": {},
     }
 
 
@@ -63,6 +75,10 @@ def public_status(doc, *, demo=False):
     expired = not 0 <= elapsed < 15
     result = unavailable("stale")
     result.update(updated_at=updated, stale=expired, demo=demo)
+    counts = doc.get("counts", {})
+    result["counts"] = {
+        key: value for key in COUNTERS if type(value := counts.get(key, 0)) is int and value >= 0
+    }
     for connection in result["connections"]:
         online = doc[connection["id"]]
         if type(online) is not bool:
@@ -77,10 +93,22 @@ def public_status(doc, *, demo=False):
         if not isinstance(name, str) or KEY.search(name) or not 1 <= len(name) <= 60:
             name = alias
         model = device["model"]
+        version = device.get("firmware")
+        meter = device.get("meter", {})
+        if type(device["model_conflict"]) is not bool:
+            raise ValueError("invalid model status")
         result["devices"].append(
             {
                 "id": alias,
                 "name": name,
+                "ttl": device["ttl"],
+                "firmware": version
+                if isinstance(version, str) and VERSION.fullmatch(version)
+                else None,
+                "model_conflict": device["model_conflict"],
+                "meter": {
+                    key: meter[key] if _number(meter.get(key)) else None for key in METER_KEYS
+                },
                 "model": model if model in ("B530_W", "B530_WE", "B540_W", "B540_WE") else None,
                 "fields": [_field(device, key, source, expired, elapsed) for key in FIELDS],
             }

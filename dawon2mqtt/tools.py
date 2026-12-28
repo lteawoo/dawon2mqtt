@@ -127,9 +127,16 @@ def snapshot(doc):
     return doc
 
 
-def dashboard_server(path, port, demo, ui_dir=None):
+def dashboard_server(path, port, demo, ui_dir=None, *, legacy=False):
     fixture = simulate() if demo else None
-    index = (ui_dir or Path(__file__).parent) / "index.html"
+    package = Path(__file__).parent
+    bundled = package / "web" / "dist" / "index.html"
+    if ui_dir is not None:
+        index = ui_dir / "index.html"
+    elif legacy or not bundled.is_file():
+        index = package / "index.html"
+    else:
+        index = bundled
     if index.is_symlink() or not index.is_file():
         raise ValueError("dashboard requires a trusted regular index.html")
     page = index.read_bytes()
@@ -192,7 +199,7 @@ def dashboard_server(path, port, demo, ui_dir=None):
     return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
-def dashboard(path, port, demo, ui_dir=None):
-    with dashboard_server(path, port, demo, ui_dir) as server:
+def dashboard(path, port, demo, ui_dir=None, *, legacy=False):
+    with dashboard_server(path, port, demo, ui_dir, legacy=legacy) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()

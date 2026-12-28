@@ -5,3 +5,12 @@
 !dawon2mqtt/
 !dawon2mqtt/*.py
 !dawon2mqtt/index.html
+!frontend/
+!frontend/package.json
+!frontend/pnpm-lock.yaml
+!frontend/tsconfig.json
+!frontend/*.ts
+!frontend/*.tsx
+!frontend/index.html
+!frontend/*.css
+!frontend/SHADCN-LICENSE.md

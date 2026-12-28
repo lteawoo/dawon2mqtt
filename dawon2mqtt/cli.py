@@ -41,7 +41,11 @@ def main():
     p.add_argument("--size", type=int, default=2)
     p.add_argument("--demo", action="store_true")
     p.add_argument("--http-port", type=int, default=8766)
-    p.add_argument("--ui-dir", type=Path, help="trusted dashboard folder with a single index.html")
+    ui = p.add_mutually_exclusive_group()
+    ui.add_argument("--ui-dir", type=Path, help="trusted dashboard folder with a single index.html")
+    ui.add_argument(
+        "--legacy", action="store_true", help="open the original dashboard and MQTT setup wizard"
+    )
     args = p.parse_args()
     import sys
 
@@ -70,7 +74,7 @@ def main():
         return
     if args.operation == "dashboard":
         try:
-            dashboard(args.health, args.http_port, args.demo, args.ui_dir)
+            dashboard(args.health, args.http_port, args.demo, args.ui_dir, legacy=args.legacy)
         except (ValueError, OSError) as exc:
             p.error(str(exc))
         return

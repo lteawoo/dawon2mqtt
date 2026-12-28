@@ -73,6 +73,30 @@ class Projection(unittest.TestCase):
         self.assertNotIn("DAWONDNS", json.dumps(view))
         self.assertEqual(fields(view)["power"]["status"], "error")
 
+    def test_diagnostics(self):
+        self.device["model_conflict"] = True
+        self.device["firmware"] = "2.01.58"
+        self.device["meter"]["estimated_kwh"] = 0
+        report = public_status(self.doc, demo=True)
+        device = report["devices"][0]
+        self.assertTrue(device["model_conflict"])
+        self.assertEqual(device["firmware"], "2.01.58")
+        self.assertEqual(device["ttl"], 600)
+        self.assertEqual(device["meter"]["estimated_kwh"], 0)
+        self.assertEqual(device["meter"]["max_s"], 30)
+        self.assertEqual(report["counts"]["accepted"], 10)
+        self.assertEqual(report["counts"]["output_error"], 0)
+        self.assertEqual(fields(report)["power"]["status"], "error")
+
+    def test_private_diagnostics_do_not_escape(self):
+        self.device["firmware"] = "PRIVATE"
+        self.device["meter"].update(extra="PRIVATE", p95_s="PRIVATE", max_s=float("nan"))
+        self.doc["counts"].update(token="PRIVATE", ignored="PRIVATE", old=-1)
+        report = public_status(self.doc, demo=True)
+        self.assertNotIn("PRIVATE", json.dumps(report, allow_nan=False))
+        self.assertNotIn("old", report["counts"])
+        self.assertIsNone(report["devices"][0]["meter"]["max_s"])
+
 
 class Dashboard(unittest.TestCase):
     def setUp(self):
@@ -80,8 +104,8 @@ class Dashboard(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.directory = Path(folder.name)
 
-    def start(self, demo=False, ui=None):
-        server = dashboard_server(self.directory / "report.json", 0, demo, ui)
+    def start(self, demo=False, ui=None, legacy=False):
+        server = dashboard_server(self.directory / "report.json", 0, demo, ui, legacy=legacy)
         self.addCleanup(server.server_close)
         thread = Thread(target=server.serve_forever, args=(0.05,), daemon=True)
         thread.start()
@@ -138,3 +162,15 @@ class Dashboard(unittest.TestCase):
     def test_missing_index(self):
         with self.assertRaises(ValueError):
             dashboard_server(self.directory / "report.json", 0, False, self.directory)
+
+    def test_legacy_wizard(self):
+        self.start(demo=True, legacy=True)
+        self.assertIn(b'id="serial"', self.request("/"))
+
+    def test_automatic_bundle(self):
+        package = self.directory / "web" / "dist"
+        package.mkdir(parents=True)
+        (package / "index.html").write_bytes(b"bundled-ui")
+        with patch("dawon2mqtt.tools.__file__", str(self.directory / "tools.py")):
+            self.start(demo=True)
+        self.assertEqual(self.request("/"), b"bundled-ui")

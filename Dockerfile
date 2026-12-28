@@ -1,6 +1,16 @@
+FROM node:24-slim AS ui
+WORKDIR /ui
+RUN npm install --global --ignore-scripts --no-audit --no-fund pnpm@11.25.0
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile --ignore-scripts
+COPY frontend/ ./
+RUN pnpm build
+
 FROM python:3.12-slim AS build
 WORKDIR /src
 COPY pyproject.toml README.md LICENSE ./
+COPY --from=ui /ui/dist/index.html ./frontend/dist/
+COPY frontend/SHADCN-LICENSE.md ./frontend/
 COPY dawon2mqtt ./dawon2mqtt
 RUN pip install --no-cache-dir --disable-pip-version-check --prefix=/install .
 FROM python:3.12-slim

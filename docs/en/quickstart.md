@@ -7,7 +7,17 @@ Use Python 3.11 or later. Run these commands from a fresh checkout. The activati
 ```sh
 python -m venv .venv
 . .venv/bin/activate
+```
+
+For the English and Korean dashboard, build the UI before installing from source. Use Node.js 24 and pnpm 11. If you skip the first two commands, the CLI and the original Korean dashboard still work.
+
+```sh
+pnpm --dir frontend install --frozen-lockfile --ignore-scripts
+pnpm --dir frontend build
 python -m pip install .
+```
+
+```sh
 dawon2mqtt check -c examples/config.json
 dawon2mqtt profile --device B530W --firmware 2.01.58
 dawon2mqtt dashboard --demo
@@ -15,7 +25,9 @@ dawon2mqtt dashboard --demo
 
 Expect two configured devices, zero enabled command profiles and a `passive` result. The example uses fictitious endpoints and IDs. Validation checks structure only. A profile lookup performs no device discovery.
 
-Open [the dashboard](http://127.0.0.1:8766/) locally. **기기** displays plug readings. **연결 진단** shows broker and message status. **설정 준비** previews configuration in your browser. Close the preview with Ctrl+C. No real device is required.
+Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Select a plug to check power, voltage and the time of its last report. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo.
+
+For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 준비** tab generates a configuration preview in your browser. It never applies changes.
 
 ## Read-only status API
 
@@ -26,7 +38,9 @@ Run `dawon2mqtt dashboard --demo` and open [the status endpoint](http://127.0.0.
 - Each field has its own status, value, unit and last receipt time in Unix seconds. The measurement age governs expiration. Only current readings have values. A real reading of 0 W is numeric zero. Missing or expired readings use `null`.
 - Missing and unreadable reports return HTTP 200 with `stale: true`, no devices and connection states `waiting` and `error`, respectively. A live report expires after 15 seconds. Demo values stay fixed.
 
-The existing dashboard and `/status` remain available by default. To preview a trusted, self-contained build, run `dawon2mqtt dashboard --demo --ui-dir frontend/dist` after building the frontend. Only its `index.html` is served at `/`. The server does not expose other files from that directory. Restart the dashboard after changing the build.
+- Each device reports its firmware, expiry interval (`ttl`), model conflicts and a `meter` summary. The summary shows estimated energy, time covered and gaps excluded. Recent report intervals include the 95th percentile and maximum in seconds. The top-level `counts` summarize messages and fields processed since startup.
+
+The original `/status` endpoint is still available. To preview a trusted, self-contained build, run `dawon2mqtt dashboard --demo --ui-dir frontend/dist` after building the frontend. Only its `index.html` is served at `/`. The server does not expose other files from that directory. Restart the dashboard after changing the build.
 
 ## Isolated test broker
 
@@ -53,10 +67,6 @@ Only proceed if a test device is already sending compatible reports. No physical
 
 Read the [security guidance](../../SECURITY.md) before using experimental settings.
 
-## Management UI preview
+## Packages and Docker
 
-Use Node 24 and pnpm 11. In `frontend`, run `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm build`. Open `frontend/dist/index.html` directly to compare Flow, List and Cards with fictional readings. Use the following command from the repository root to run the same UI against the local demo API. Keep the server on loopback.
-
-```sh
-dawon2mqtt dashboard --demo --ui-dir frontend/dist
-```
+After building the UI, run `python -m pip wheel . --no-deps`. The wheel includes the dashboard and requires only Python at runtime. Docker builds the dashboard in a separate Node stage. The default container runs the collector only. To use the dashboard with a container, mount a private host directory for the report, update the collector and health check paths together, and start the dashboard on the host with `--health` pointing to the shared file. Keep port 8766 private.
