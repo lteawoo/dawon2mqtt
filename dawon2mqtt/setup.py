@@ -13,6 +13,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
+from .connections import change, edit_request
+from .connections import options as broker_options
 from .protocol import KEY
 from .service import configure
 
@@ -76,6 +78,24 @@ def _parse(raw):
         if not isinstance(endpoint["host"], str) or not endpoint["host"].strip():
             raise ValueError("invalid host")
     return obj, devices
+
+
+def inventory_data(raw):
+    data = json.loads(raw, object_pairs_hook=_unique)
+    if data.get("scan") != 1:
+        return (*_parse(raw), {}, 0)
+    cfg = data["config"]
+    versions = data["versions"]
+    unsupported = data["unsupported"]
+    if type(unsupported) != int or not 0 <= unsupported <= 256 or not isinstance(versions, dict):
+        raise ValueError("invalid inventory")
+    from .protocol import VERSION
+
+    if not all(isinstance(v, str) and VERSION.fullmatch(v) for v in versions.values()):
+        raise ValueError("invalid firmware")
+    if not cfg["devices"]:
+        return None, [], {}, unsupported
+    return (*_parse(json.dumps(cfg).encode()), versions, unsupported)
 
 
 def _brokers(cfg):
@@ -151,7 +171,9 @@ class Setup:
                 raise ValueError("no broker configuration")
             try:
                 raw = _read(path)
-                cfg, _ = _parse(raw)
+                cfg = inventory_data(raw)[0] if path == self.inventory else _parse(raw)[0]
+                if not cfg:
+                    raise ValueError("no candidates")
             except _INVALID:
                 raise ValueError("unable to check broker settings") from None
             self.probe = (_brokers(cfg), _probe(cfg))
@@ -174,6 +196,9 @@ class Setup:
         cfg = None
         devices = {}
         existing = set()
+        versions = {}
+        unsupported = 0
+        drifts = {}
         try:
             current = _read(self.target)
             if current is not None:
@@ -186,12 +211,17 @@ class Setup:
         try:
             if self.inventory:
                 inventory = _read(self.inventory)
-                template, options = _parse(inventory)
-                if cfg is None:
+                template, options, versions, unsupported = inventory_data(inventory)
+                if template and cfg is None:
                     cfg = {**template, "devices": []}
-                keys = {d.key.split("-")[-1].lower() for d in devices.values()}
+                keys = {d.key.split("-")[-1].lower(): d for d in devices.values()}
                 for d in options:
-                    if d.key.split("-")[-1].lower() in keys:
+                    prior = keys.get(d.key.split("-")[-1].lower())
+                    if prior:
+                        if prior.model != d.model:
+                            drifts[prior.alias] = "changed"
+                        if d.alias in versions:
+                            versions[prior.alias] = versions[d.alias]
                         continue
                     if d.alias in devices:
                         raise ValueError("conflicting alias")
@@ -199,7 +229,10 @@ class Setup:
             checks["inventory"] = "ok" if self.inventory else "warning" if cfg else "error"
         except _INVALID:
             checks["inventory"] = "error"
-        if cfg:
+        if current is None and not self.inventory and cfg is None:
+            checks["inventory"] = "warning"
+            cfg = {"instance": "dawon", "devices": []}
+        if cfg and "source" in cfg:
             for key in ("source", "destination"):
                 try:
                     _check(cfg[key], False)
@@ -226,15 +259,20 @@ class Setup:
                     checks["backup"] = "warning"
         except _INVALID:
             checks["backup"] = "error"
+        profiles, profile_raw = broker_options(self.target, ("source", "destination"), checks)
         view = {
+            "profiles": profiles,
+            "unsupported": unsupported,
             "enabled": True,
             "token": self.token,
-            "revision": _digest(current, inventory, backup),
+            "revision": _digest(current, inventory, backup, profile_raw),
             "can_restore": restore,
             "checks": [{"id": k, "status": v} for k, v in checks.items()],
             "devices": [
                 {
                     "id": d.alias,
+                    "firmware": versions.get(d.alias),
+                    "drift": drifts.get(d.alias),
                     "name": d.alias if KEY.search(d.name) else d.name,
                     "origin": "mqtt",
                     "model": d.model.replace("_", "-"),
@@ -252,8 +290,16 @@ class Setup:
             return self._inspect()[0]
 
     def transact(self, request):
-        if not isinstance(request, dict) or set(request) != {"action", "revision", "devices"}:
-            raise ValueError("invalid request")
+        if isinstance(request, dict) and request.get("action") == "create_profile":
+            from .connections import create_profile
+
+            with self.lock, self.writing():
+                if request.get("revision") != self._inspect()[0]["revision"]:
+                    raise Conflict
+                create_profile(self.target, ("source", "destination"), request)
+                self.review = None
+                return self._inspect()[0]
+        remove, profile = edit_request(request)
         action = request["action"]
         rows = request["devices"]
         if action not in ("review", "apply", "restore") or not isinstance(rows, list):
@@ -267,9 +313,21 @@ class Setup:
                     raise ValueError("nothing to restore")
                 output = before
             else:
-                if not rows or not cfg or any(c["status"] == "error" for c in view["checks"]):
+                if (
+                    not (rows or remove or profile)
+                    or not cfg
+                    or any(
+                        c["status"] == "error"
+                        and not (profile and c["id"] in ("source", "destination"))
+                        for c in view["checks"]
+                    )
+                ):
                     raise ValueError("check configuration")
                 selected = {d["id"] for d in view["devices"] if d["selected"]}
+                if not set(remove) <= selected:
+                    raise ValueError("unknown removal")
+                cfg["devices"] = [d for d in cfg["devices"] if d["alias"] not in remove]
+                change(self.target, ("source", "destination"), cfg, profile)
                 for row in rows:
                     if (
                         not isinstance(row, dict)
@@ -286,6 +344,8 @@ class Setup:
                         {"name": d.name, "alias": d.alias, "key": d.key, "ttl": d.ttl}
                     )
                 configure(cfg)
+                for role in ("source", "destination"):
+                    _check(cfg[role], False)
                 output = (
                     json.dumps(cfg, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
                 ).encode()
@@ -294,7 +354,15 @@ class Setup:
                 fingerprint = _digest(view["revision"].encode(), output)
                 if action == "review":
                     self.review = (fingerprint, time.monotonic() + 300)
-                    return view
+                    return {
+                        **view,
+                        "plan": {
+                            "added": len(rows),
+                            "removed": len(remove),
+                            "total": len(cfg["devices"]),
+                            "entities": sum(len(d.spec.by_key) for d in configure(cfg)),
+                        },
+                    }
                 if (
                     not self.review
                     or self.review[0] != fingerprint
