@@ -5,25 +5,21 @@ import math
 import re
 from dataclasses import dataclass
 
-FIELDS = {
-    "relay": ("31", None, None, None),
-    "power": ("11", "power", "W", 100000),
-    "voltage": ("1", "voltage", "V", 500),
-    "current": ("2", "current", "A", 100),
-    "factor": ("3", "power_factor", "%", 1),
-}
-PATHS = {"/100/0/" + v[0]: k for k, v in FIELDS.items()}
-KEY = re.compile(r"DAWONDNS-(B5(?:30|40)[_-]WE?)-([A-Fa-f0-9]{12})")
+from .profiles import B5, MODELS
+
+_MODELS = "|".join(re.escape(k).replace("_", "[_-]") for k in MODELS)
+KEY = re.compile(r"DAWONDNS-(" + _MODELS + r")-([A-Fa-f0-9]{12})")
 SLUG = re.compile("[a-z][a-z0-9_]{0,39}")
 VERSION = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,4}){2}")
 
 
 def profile(model, firmware):
     model = model.upper().replace("-", "").replace("_", "").removeprefix("PM")
-    if model == "B540W" and firmware == "1.01.24":
-        return "experimental"
-    if model in {"B530W", "B530WE", "B540W", "B540WE"}:
-        return "passive"
+    for code, spec in MODELS.items():
+        if code.replace("_", "") == model:
+            if spec.experimental_firmware and firmware == spec.experimental_firmware:
+                return "experimental"
+            return "passive"
     return "unsupported"
 
 
@@ -53,11 +49,11 @@ def parse(payload, kind):
     return sid, data
 
 
-def readings(data, now):
+def readings(data, now, spec=B5):
     valid = {}
     for path, entry in data.items():
-        key = PATHS.get(path)
-        if not key:
+        field = spec.paths.get(path)
+        if not field:
             continue
         raw = entry.get("sv")
         when = entry.get("ti")
@@ -68,7 +64,7 @@ def readings(data, now):
                 stamp = float(when)
                 if not math.isfinite(stamp) or stamp > now + 20 or stamp < 1_500_000_000:
                     continue
-            if key == "relay":
+            if field.id == "relay":
                 flag = str(raw).lower()
                 if flag not in ("true", "false"):
                     continue
@@ -77,13 +73,13 @@ def readings(data, now):
                 if isinstance(raw, bool):
                     continue
                 value = float(raw)
-                if not 0 <= value <= FIELDS[key][3]:
+                if not 0 <= value <= field.capability.raw_limit:
                     continue
-                if key == "factor":
+                if field.id == "factor":
                     value = round(100 * value, 4)
         except (ValueError, TypeError, OverflowError):
             continue
-        valid[key] = (value, stamp)
+        valid[field.key] = (value, stamp)
     return valid
 
 
@@ -91,8 +87,8 @@ def packet(sid, op, items):
     return json.dumps({"sid": str(sid), "msg": {"o": op, "e": items}}, separators=(",", ":"))
 
 
-def read_request(sid):
-    return packet(sid, "r", [{"n": path} for path in PATHS])
+def read_request(sid, spec=B5):
+    return packet(sid, "r", [{"n": path} for path in spec.paths])
 
 
 def relay_request(sid, on):
@@ -129,12 +125,16 @@ class Device:
             raise ValueError("invalid ttl")
         if type(self.poll) is not int or self.poll and not 15 <= self.poll <= self.ttl / 2:
             raise ValueError("invalid poll")
-        if (self.control or self.poll or self.sync_clock) and self.model != "B540_W":
+        if (self.control or self.poll or self.sync_clock) and not self.spec.experimental_firmware:
             raise ValueError("passive profile only")
 
     @property
     def model(self):
         return KEY.fullmatch(self.key)[1].replace("-", "_")
+
+    @property
+    def spec(self):
+        return MODELS[self.model]
 
     @property
     def tx(self):
@@ -146,33 +146,43 @@ class Device:
 
 
 def discovery(device, root, field):
-    _, dc, unit, _ = FIELDS[field]
+    endpoint = device.spec.by_key[field]
+    capability = endpoint.capability
+    entity = field.replace(":", "_")
     channel = f"{root}/{device.alias}"
     uid = channel.replace("/", "_")
     domain = "sensor"
     data = {
-        "name": field.title(),
-        "unique_id": uid + "_" + field,
+        "name": endpoint.id.title() + (" " + endpoint.channel if endpoint.channel else ""),
+        "unique_id": uid + "_" + entity,
         "device": {
             "identifiers": [uid],
             "name": device.name,
             "manufacturer": "Dawon",
             "model": device.model,
         },
-        "state_topic": channel + "/" + field,
+        "state_topic": channel + "/" + endpoint.topic,
         "availability_mode": "all",
         "availability": [
             {"topic": root + "/status"},
-            {"topic": channel + "/" + field + "/available"},
+            {"topic": channel + "/" + endpoint.topic + "/available"},
         ],
     }
-    if field == "relay":
-        domain = "switch" if device.control else "binary_sensor"
-        data["device_class"] = "outlet" if device.control else "power"
-        if device.control:
+    if endpoint.id == "relay":
+        # The only implemented command targets the original single relay.
+        writable = (
+            device.control and endpoint.channel is None and bool(device.spec.experimental_firmware)
+        )
+        domain = "switch" if writable else "binary_sensor"
+        data["device_class"] = "outlet" if writable else "power"
+        if writable:
             data["command_topic"] = channel + "/set"
     else:
-        data.update(device_class=dc, unit_of_measurement=unit, state_class="measurement")
-    return "homeassistant/" + domain + "/" + uid + "/" + field + "/config", json.dumps(
+        data.update(
+            device_class=capability.device_class,
+            unit_of_measurement=capability.unit,
+            state_class="measurement",
+        )
+    return "homeassistant/" + domain + "/" + uid + "/" + entity + "/config", json.dumps(
         data, ensure_ascii=False
     )

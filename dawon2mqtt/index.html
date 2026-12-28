@@ -170,10 +170,10 @@
     <header><b>Dawon2MQTT</b><em id="badge">확인 중</em></header>
     <nav>
       <button aria-pressed="true">기기</button><button>연결 진단</button
-      ><button>설정 준비</button>
+      ><button>설정 미리보기</button>
     </nav>
     <section>
-      <h1>플러그 상태</h1>
+      <h1>기기 현황</h1>
       <div class="grid" id="devices"></div>
     </section>
     <section hidden>
@@ -182,7 +182,7 @@
         <article>
           <h2>MQTT 연결</h2>
           <p id="connection"></p>
-          <small>브로커 연결은 플러그의 전원 상태와 별개입니다.</small>
+          <small>브로커가 연결돼 있어도 기기 전원은 꺼져 있을 수 있습니다.</small>
         </article>
         <article>
           <h2>메시지 처리</h2>
@@ -191,7 +191,7 @@
       </div>
     </section>
     <section hidden>
-      <h1>읽기 전용 설정 준비</h1>
+      <h1>설정 미리보기</h1>
       <div class="grid">
         <article>
           <h2>1　기기 확인</h2>
@@ -226,7 +226,7 @@
               id="source"
               value="devices.example.invalid" /></label
           ><label
-            >HA 브로커<input id="destination" value="ha.example.invalid"
+            >연동 브로커<input id="destination" value="ha.example.invalid"
           /></label>
           <small
             >TLS 8883 기준입니다. 인증 파일은 실행 환경에 따로
@@ -311,10 +311,10 @@
       }
     }
     const names = {
-      ok: "유효함",
+      ok: "정상",
       stopped: "수집 중단",
       expired: "유효 시간 초과",
-      partial: "전력 대기",
+      partial: "소비전력 수신 대기",
       waiting: "첫 수신 대기",
       broker: "기기 연결 끊김",
       conflict: "모델 불일치",
@@ -359,7 +359,7 @@
         const more = el(a, "details");
         more.dataset.key = key;
         more.open = open.has(key);
-        el(more, "summary", "계측 상세");
+        el(more, "summary", "측정 정보");
         const m = d.meter;
         rows(more, {
           전압: (d.values.voltage ?? "—") + " V",
@@ -372,20 +372,20 @@
             (m.estimated_kwh == null ? "—" : m.estimated_kwh.toFixed(4)) +
             " kWh",
           "계산한 시간": fmt(m.covered_s),
-          "제외한 공백": fmt(m.skipped_s),
+          "계산에서 제외한 시간": fmt(m.skipped_s),
         });
       }
       rows($("connection"), {
         "기기 브로커": data.source ? "연결됨" : "연결 안 됨",
-        "HA 브로커": data.destination ? "연결됨" : "연결 안 됨",
+        "연동 브로커": data.destination ? "연결됨" : "연결 안 됨",
       });
       const c = data.counts;
       rows($("counts"), {
-        "수신 항목": c.accepted || 0,
-        "이전 시각·중복": c.old || 0,
+        "수신한 값": c.accepted || 0,
+        "오래되거나 중복된 값": c.old || 0,
         "보관·재전송 등 제외": c.ignored || 0,
         "형식 오류": c.malformed || 0,
-        "미확인 전력량": c.unclassified_energy || 0,
+        "미분류 전력량 데이터": c.unclassified_energy || 0,
         "전송 오류": c.output_error || 0,
       });
       if (focus)
@@ -394,7 +394,7 @@
           ?.querySelector("summary")
           .focus({ preventScroll: true });
       $("info").textContent = data.demo
-        ? "모의 시험 · 실제 플러그와 연결되지 않았습니다."
+        ? "데모 · 실제 기기와 연결되지 않았습니다."
         : "최근 진단 " + new Date(data.at * 1000).toLocaleTimeString("ko-KR");
     }
     async function refresh() {

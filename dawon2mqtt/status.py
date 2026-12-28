@@ -3,7 +3,8 @@
 import math
 import time
 
-from .protocol import FIELDS, KEY, SLUG, VERSION
+from .profiles import B5, DEMO_PROFILES, MODELS
+from .protocol import KEY, SLUG, VERSION
 
 COUNTERS = (
     "accepted",
@@ -34,7 +35,8 @@ def _number(value):
     return type(value) in (int, float) and math.isfinite(value) and value >= 0
 
 
-def _field(device, key, source, expired, elapsed):
+def _field(device, field, source, expired, elapsed):
+    key = field.key
     received = device["received"].get(key)
     if received is not None and not _number(received):
         raise ValueError("invalid receipt time")
@@ -42,7 +44,7 @@ def _field(device, key, source, expired, elapsed):
     if age is not None and not _number(age):
         raise ValueError("invalid measurement age")
     value = device["values"].get(key)
-    valid = value in ("ON", "OFF") if key == "relay" else _number(value)
+    valid = value in ("ON", "OFF") if field.id == "relay" else _number(value)
     if expired:
         status = "stale"
     elif source != "current":
@@ -58,10 +60,11 @@ def _field(device, key, source, expired, elapsed):
     else:
         status = "error"
     return {
-        "id": key,
+        "id": field.id,
+        **({"channel": field.channel} if field.channel else {}),
         "status": status,
         "value": value if status == "current" else None,
-        "unit": FIELDS[key][2],
+        "unit": field.capability.unit,
         "at": received,
     }
 
@@ -93,6 +96,10 @@ def public_status(doc, *, demo=False):
         if not isinstance(name, str) or KEY.search(name) or not 1 <= len(name) <= 60:
             name = alias
         model = device["model"]
+        spec = MODELS.get(model)
+        if spec is None:
+            # Preserve the v1 error rows without treating unknown telemetry as valid.
+            device = dict(device, model_conflict=True)
         version = device.get("firmware")
         meter = device.get("meter", {})
         if type(device["model_conflict"]) is not bool:
@@ -106,11 +113,54 @@ def public_status(doc, *, demo=False):
                 if isinstance(version, str) and VERSION.fullmatch(version)
                 else None,
                 "model_conflict": device["model_conflict"],
-                "meter": {
-                    key: meter[key] if _number(meter.get(key)) else None for key in METER_KEYS
-                },
-                "model": model if model in ("B530_W", "B530_WE", "B540_W", "B540_WE") else None,
-                "fields": [_field(device, key, source, expired, elapsed) for key in FIELDS],
+                **(
+                    {
+                        "meter": {
+                            key: meter[key] if _number(meter.get(key)) else None
+                            for key in METER_KEYS
+                        }
+                    }
+                    if spec and "power" in spec.by_key
+                    else {}
+                ),
+                "model": model if spec else None,
+                "kind": spec.kind if spec else None,
+                "fields": [
+                    _field(device, f, source, expired, elapsed) for f in (spec or B5).fields
+                ],
             }
         )
     return result
+
+
+def example_devices(now):
+    """Additional dashboard-only examples with no device identities or MQTT paths."""
+    samples = {
+        "strip": (
+            "Power strip",
+            {"power": 34, "1:relay": "ON", "2:relay": "OFF", "3:relay": "ON", "4:relay": "OFF"},
+        ),
+        "switch": ("Wall switch", {"1:relay": "ON", "2:relay": "OFF"}),
+        "meter": ("Power meter", {"power": 0, "voltage": 220, "current": 0, "factor": 0}),
+    }
+    for kind, (name, values) in samples.items():
+        spec = DEMO_PROFILES[kind]
+        measurements = {
+            "ttl": 600,
+            "current": list(values),
+            "received": dict.fromkeys(values, now),
+            "age_s": dict.fromkeys(values, 0),
+            "values": values,
+            "model_conflict": False,
+        }
+        yield {
+            "id": "demo_" + kind,
+            "kind": kind,
+            "name": name,
+            "model": None,
+            "firmware": None,
+            "model_conflict": False,
+            "simulated": True,
+            "ttl": measurements["ttl"],
+            "fields": [_field(measurements, f, "current", False, 0) for f in spec.fields],
+        }

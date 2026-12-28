@@ -13,7 +13,6 @@ import paho.mqtt.client as mqtt
 
 from .meter import Meter, bridge_values
 from .protocol import (
-    FIELDS,
     SLUG,
     VERSION,
     Device,
@@ -160,9 +159,11 @@ class Adapter:
     def announce(self):
         self.reported.clear()
         for d in self.devices:
-            for field in FIELDS:
+            for field in d.spec.by_key:
                 key = (d.alias, field)
-                self.emit(self.base(d) + "/" + field + "/available", "offline", True)
+                self.emit(
+                    self.base(d) + "/" + d.spec.by_key[field].topic + "/available", "offline", True
+                )
                 if key in self.fields or key in self.last:
                     self.publish_value(d, field, announce=True)
         self.emit(self.root + "/status", "online", True)
@@ -180,7 +181,7 @@ class Adapter:
                 return
             self.fields.add(key)
             self.replay_at[key] = self.clock() + 2
-        topic = self.base(d) + "/" + k
+        topic = self.base(d) + "/" + d.spec.by_key[k].topic
         if self.fresh(d, k):
             if not self.emit(topic, str(self.last[key][0])):
                 return
@@ -235,7 +236,7 @@ class Adapter:
             self.dirty = True
             self.enabled.discard(d.alias)
             self.pending.pop(d.alias, None)
-            for field in FIELDS:
+            for field in d.spec.by_key:
                 self.last.pop((d.alias, field), None)
                 if (d.alias, field) in self.reported:
                     self.publish_value(d, field)
@@ -260,7 +261,7 @@ class Adapter:
             return
         if "/100/0/21" in data:
             self.count["unclassified_energy"] += 1
-        for k, (value, stamp) in readings(data, now).items():
+        for k, (value, stamp) in readings(data, now, d.spec).items():
             key = d.alias, k
             if stamp is not None and (
                 now - stamp >= d.ttl
@@ -296,9 +297,9 @@ class Adapter:
                 and now >= self.next.get(d.alias, 0)
             ):
                 self.serial += 1
-                self.send(d, read_request(self.serial))
+                self.send(d, read_request(self.serial, d.spec))
                 self.next[d.alias] = now + d.poll
-            for field in FIELDS:
+            for field in d.spec.by_key:
                 key = (d.alias, field)
                 if key in self.replay_at and now >= self.replay_at[key]:
                     del self.replay_at[key]
@@ -318,7 +319,9 @@ class Adapter:
                     "name": d.name,
                     "model": d.model,
                     "ttl": d.ttl,
-                    "values": {k: self.last[d.alias, k][0] for k in FIELDS if self.fresh(d, k)},
+                    "values": {
+                        k: self.last[d.alias, k][0] for k in d.spec.by_key if self.fresh(d, k)
+                    },
                     "received": self.meters[d.alias].arrival.copy(),
                     "clock": {
                         k: "source" if v[2] is not None else "receipt"
@@ -340,10 +343,10 @@ class Adapter:
                     and d.alias in self.enabled
                     and self.fresh(d, "relay")
                     and self.dst in self.ready,
-                    "current": [k for k in FIELDS if self.fresh(d, k)],
+                    "current": [k for k in d.spec.by_key if self.fresh(d, k)],
                     "age_s": {
                         k: max(0, round(self.clock() - self.last[d.alias, k][1]))
-                        for k in FIELDS
+                        for k in d.spec.by_key
                         if (d.alias, k) in self.last
                     },
                 }
