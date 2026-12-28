@@ -1,5 +1,6 @@
 import json
 import os
+import ssl
 import unittest
 from http.client import HTTPConnection
 from pathlib import Path
@@ -7,13 +8,26 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
 
-from dawon2mqtt.setup import Conflict, Setup
+from dawon2mqtt.setup import Conflict, Setup, _check
 from dawon2mqtt.tools import dashboard_server
 
 EXAMPLE = Path(__file__).parents[1] / "integration/config.json"
 
 
 class GuidedSetup(unittest.TestCase):
+    def test_tls_probe_minimum_version(self):
+        with (
+            patch("dawon2mqtt.setup.ssl.create_default_context") as create,
+            patch("dawon2mqtt.setup.socket.create_connection"),
+        ):
+            _check({"host": "broker.example", "port": 8883, "ca": "ca.pem"}, True)
+            create.assert_called_once_with(cafile="ca.pem")
+            self.assertEqual(create.return_value.minimum_version, ssl.TLSVersion.TLSv1_2)
+            self.assertEqual(
+                create.return_value.wrap_socket.call_args.kwargs["server_hostname"],
+                "broker.example",
+            )
+
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)

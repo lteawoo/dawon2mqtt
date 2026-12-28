@@ -84,6 +84,8 @@ def _brokers(cfg):
 
 def _check(endpoint, probe):
     context = ssl.create_default_context(cafile=endpoint["ca"]) if endpoint.get("ca") else None
+    if context is not None:
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
     if endpoint.get("password_file"):
         file = Path(endpoint["password_file"])
         if not file.is_file() or not file.read_text(encoding="utf8").strip():
