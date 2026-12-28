@@ -25,11 +25,11 @@ dawon2mqtt dashboard --demo
 
 Expect two configured devices, zero enabled command profiles and a `passive` result. The example uses fictitious endpoints and IDs. Validation checks structure only. A profile lookup performs no device discovery.
 
-Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Select a plug to check power, voltage and the time of its last report. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo.
+Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Compare the readings from a plug with the individual relay states on a four-outlet strip or a two-gang switch. The strip, switch and standalone meter are simulated examples only. See [device profiles](../../README.md#device-profiles) for hardware support. Open Diagnostics to check broker connections and model support. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo.
 
 For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 준비** tab generates a configuration preview in your browser. It never applies changes.
 
-## Add plugs from a local file
+## Add devices from a local file
 
 After building the UI, stop the demo. Run these commands from the repository root with a fresh, private `local` directory.
 
@@ -38,8 +38,8 @@ python -c "from pathlib import Path; Path('local').mkdir(mode=0o700, exist_ok=Tr
 dawon2mqtt dashboard --setup-config local/practice.json --inventory integration/config.json --ui-dir frontend/dist
 ```
 
-1. Open the [dashboard](http://127.0.0.1:8766/) and select a sample plug. The inventory is an adapter configuration file. The dashboard reads the list locally without scanning the network or pairing devices.
-2. Review the selection and save within five minutes. The first save copies broker and instance settings from the inventory. Later saves keep existing settings and add only the selected plugs. New plugs start in passive mode even if the inventory enables control. If the files change, reload and review again.
+1. Open the [dashboard](http://127.0.0.1:8766/) and open **Device setup** to select a sample device. The inventory is an adapter configuration file. The dashboard reads the list locally without scanning the network or pairing devices.
+2. Review the selection and save within five minutes. The first save copies broker and instance settings from the inventory. Later saves keep existing settings and add only the selected devices. New devices start in passive mode even if the inventory enables control. If the files change, reload and review again.
 3. Undo the last save to restore the previous file. Undoing the first save removes the newly created file. The dashboard keeps one unencrypted backup beside the target and checks that the saved file still matches before restoring it.
 
 For your own plugs, prepare an inventory using [the example](../../examples/config.json) with verified topic keys, unique aliases and your broker settings. Use a different target from the practice file. By default the dashboard checks local settings and any referenced CA or password files. Add `--check-connections` to test TCP and, if configured, TLS at startup. This does not test MQTT login or publish messages. To see measurements, pass `--health` with a separate collector report.
@@ -52,10 +52,10 @@ Run `dawon2mqtt dashboard --demo` and open [the status endpoint](http://127.0.0.
 
 - `GET /api/v1/status` returns schema 1 with the product ID `dawon`, demo flag, report time, freshness, broker connections and device fields. Device IDs use local aliases. Names and readings are private. The response excludes broker credentials, topic keys and raw messages.
 - `source` and `destination` are the device and Home Assistant brokers. A disconnected destination does not invalidate local readings.
+- `kind` identifies the device type. Synthetic strips, switches and meters have `simulated: true`. Use the field `id` and `channel` together for multi-channel data. For example, the first outlet has `id` set to `relay` and `channel` set to `"1"`. The strip's total power field has no channel.
 - Each field has its own status, value, unit and last receipt time in Unix seconds. The measurement age governs expiration. Only current readings have values. A real reading of 0 W is numeric zero. Missing or expired readings use `null`.
 - Missing and unreadable reports return HTTP 200 with `stale: true`, no devices and connection states `waiting` and `error`, respectively. A live report expires after 15 seconds. Demo values stay fixed.
-
-- Each device reports its firmware, expiry interval (`ttl`), model conflicts and a `meter` summary. The summary shows estimated energy, time covered and gaps excluded. Recent report intervals include the 95th percentile and maximum in seconds. The top-level `counts` summarize messages and fields processed since startup.
+- Device details include firmware, expiry interval (`ttl`) and model conflicts. Devices with power readings can include a `meter` summary. The summary shows estimated energy, time covered and gaps excluded. Recent report intervals include the 95th percentile and maximum in seconds. The top-level `counts` summarize messages and fields processed since startup.
 
 The original `/status` endpoint is still available. To preview a trusted, self-contained build, run `dawon2mqtt dashboard --demo --ui-dir frontend/dist` after building the frontend. Only its `index.html` is served at `/`. The server does not expose other files from that directory. Restart the dashboard after changing the build.
 

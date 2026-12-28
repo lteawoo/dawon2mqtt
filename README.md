@@ -2,7 +2,7 @@
 
 [한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md)
 
-Dawon2MQTT reads reports from compatible Dawon Wi-Fi plugs and sends measurements to Home Assistant through MQTT Discovery. The local dashboard shows the last reading, its age and any gaps in the data.
+Dawon2MQTT connects compatible Dawon Wi-Fi devices to Home Assistant over MQTT. It uses Discovery to register the fields each device supports. The local dashboard shows device status, the latest readings and gaps in reporting.
 
 **Experimental.** Tests use simulated plugs, isolated MQTT brokers and Home Assistant. Pairing, relay control and measurement accuracy still need testing on real hardware. This is an independent community project.
 
@@ -23,11 +23,13 @@ dawon2mqtt dashboard --demo
 
 Open [the local dashboard](http://127.0.0.1:8766/) on the same computer. The demo needs no devices or broker. Stop it with Ctrl+C. To open the original MQTT setup wizard, run `dawon2mqtt dashboard --demo --legacy`.
 
-## Add plugs from a local file
+## Add devices from a local file
 
-Use the [setup guide](docs/en/quickstart.md#add-plugs-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
+Use the [setup guide](docs/en/quickstart.md#add-devices-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
 
 ## Device profiles
+
+A profile describes the device type, its channels and the fields each channel provides. Only the Wi-Fi plugs below have protocol support. Multi-channel examples use simulated data only.
 
 | Profile | Behavior |
 | --- | --- |
@@ -35,7 +37,7 @@ Use the [setup guide](docs/en/quickstart.md#add-plugs-from-a-local-file) to try 
 | B540-W | Reads reports by default. The experimental profile requires model and firmware 1.01.24 in the registration message before polling, clock replies or relay commands can be enabled. |
 | M130 and other models | Unsupported. A matching version string alone cannot establish compatibility. |
 
-The adapter expects an explicitly configured plug that already reports to a compatible broker. It cannot import devices from vendor accounts or SmartThings. Zigbee, Matter and multi-outlet strips are outside the current scope.
+The adapter expects an explicitly configured plug that already reports to a compatible broker. It cannot import devices from vendor accounts or SmartThings. The adapter cannot communicate with Zigbee or Matter devices, multi-outlet strips, wall switches or standalone meters.
 
 - Relay state, power, voltage, current and power factor expire independently. A fresh zero reading remains valid.
 - The dashboard estimates energy from power readings and shows how much time it skipped. Estimates and unverified meter fields never enter Home Assistant energy statistics.

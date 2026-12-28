@@ -1,12 +1,20 @@
 # How the adapter works
 
 ```text
-plug reports → source MQTT → adapter → destination MQTT → Home Assistant
+device data → source MQTT → adapter → destination MQTT → Home Assistant
                                 ↓
                            health file → local dashboard
 ```
 
 The adapter uses separate MQTT 5 client connections. The trial configuration uses different accounts on the same test broker. Discovery and measurements travel to the destination only. The local dashboard reads the health file and cannot issue relay commands.
+
+## Device profiles
+
+Profiles describe a device's type, channel layout and available measurements. The dashboard groups fields by device. When a measurement belongs to a specific channel, its identity includes both its field ID and channel. For example, the demo strip has four separate relay states and a single power reading for the entire device.
+
+The [profile registry](../../dawon2mqtt/profiles.py) maps each supported model to its fields and protocol paths. `CAPABILITIES` defines measurement units and limits. A field without a channel keeps its original key, such as `power`. The first outlet on the simulated strip has the internal key `1:relay`. The status API exposes these parts separately as `channel` and `id`.
+
+Only [listed Wi-Fi plugs](../../README.md#device-profiles) have a protocol mapping. The demo strip, wall switch and standalone meter illustrate how profiles work without adding a hardware mapping. Never infer command support from a displayed field.
 
 ## Topic boundaries
 

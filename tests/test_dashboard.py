@@ -134,7 +134,11 @@ class Dashboard(unittest.TestCase):
         self.assertEqual(view["schema"], 1)
         self.assertEqual(view["product"], "dawon")
         self.assertTrue(view["demo"])
-        self.assertEqual(len(view["devices"]), 2)
+        self.assertEqual(
+            [d["kind"] for d in view["devices"]], ["plug", "plug", "strip", "switch", "meter"]
+        )
+        self.assertTrue(all(d["simulated"] and d["model"] is None for d in view["devices"][2:]))
+        self.assertEqual(len(json.loads(self.request("/status"))["devices"]), 2)
         self.request("/api/v1/status", 403, {"Host": "example.invalid"})
         self.request("/api/v1/status", 403, {"Sec-Fetch-Site": "cross-site"})
         self.request("/api/v1/status", 501, method="POST")

@@ -13,7 +13,7 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-from .protocol import FIELDS, KEY
+from .protocol import KEY
 from .service import configure
 
 _INVALID = (OSError, TypeError, KeyError, AttributeError, ValueError, OverflowError, RecursionError)
@@ -238,7 +238,8 @@ class Setup:
                     "name": d.alias if KEY.search(d.name) else d.name,
                     "origin": "mqtt",
                     "model": d.model.replace("_", "-"),
-                    "fields": list(FIELDS),
+                    "kind": d.spec.kind,
+                    "fields": list(d.spec.by_key),
                     "selected": d.alias in existing,
                 }
                 for d in devices.values()
@@ -276,7 +277,7 @@ class Setup:
                         or row["id"] in selected
                         or row["id"] not in devices
                         or not isinstance(row["fields"], list)
-                        or sorted(row["fields"]) != sorted(FIELDS)
+                        or sorted(row["fields"]) != sorted(devices[row["id"]].spec.by_key)
                     ):
                         raise ValueError("invalid device")
                     d = devices[row["id"]]

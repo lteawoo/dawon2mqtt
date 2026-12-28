@@ -7,7 +7,7 @@ from pathlib import Path
 from .protocol import packet, profile
 from .service import Adapter, configure
 from .setup import Conflict, Setup
-from .status import public_status, unavailable
+from .status import example_devices, public_status, unavailable
 
 
 def transfer(source, target, backup):
@@ -231,6 +231,8 @@ def dashboard_server(
                 try:
                     doc = read_report()
                     body = snapshot(doc) if legacy else public_status(doc, demo=demo)
+                    if demo and not legacy:
+                        body["devices"].extend(example_devices(doc["at"]))
                     data = json.dumps(body, allow_nan=False).encode()
                 except (
                     OSError,
