@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from .protocol import KEY, VERSION, discovery, parse, readings
-from .service import configure, endpoint
+from .service import configure, endpoint, live_subscription
 from .setup import Setup, _parse, _read, _write
 
 TOPICS = ["dwd.v1/+/iot-server/" + kind + "/json" for kind in ("register", "notify")]
@@ -96,7 +96,7 @@ def connect(cfg, role, client, topics=()):
     def up(c, user, flags, code, props):
         if not code.is_failure:
             if topics:
-                c.subscribe([(t, 0) for t in topics])
+                c.subscribe([(t, live_subscription()) for t in topics])
             else:
                 ready.set()
 

@@ -59,6 +59,12 @@ def configure(cfg):
     return devices
 
 
+def live_subscription():
+    # MQTT 5 must preserve RETAIN on new publishes too, so the message handler
+    # can reject them even when the client was already connected.
+    return mqtt.SubscribeOptions(qos=0, retainAsPublished=True, retainHandling=2)
+
+
 class Adapter:
     def __init__(self, cfg, src, dst, clock=time.time):
         self.devices = configure(cfg)
@@ -132,15 +138,12 @@ class Adapter:
         self.ready.add(client)
         if client == self.src:
             for topic in self.routes:
-                client.subscribe(topic, qos=0)
+                client.subscribe(topic, options=live_subscription())
             self.next.clear()
         else:
             client.subscribe("homeassistant/status")
             for topic in self.commands:
-                client.subscribe(
-                    topic,
-                    options=mqtt.SubscribeOptions(qos=0, retainAsPublished=True, retainHandling=2),
-                )
+                client.subscribe(topic, options=live_subscription())
             self.announce()
 
     def disconnect(self, client):

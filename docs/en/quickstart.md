@@ -119,3 +119,26 @@ dawon2mqtt discover -c local/config.json --output local/found.json --seconds 180
 Choose a new output file. The observer subscribes only to registration and notification messages, ignoring retained and duplicate deliveries. Registration can supply firmware. Silent devices will not appear during this window. No reset or power change is needed.
 
 Reopen the dashboard with `--inventory local/found.json`. Recheck as the file changes. New devices are passive. Preview retired HA Discovery entries with `dawon2mqtt cleanup -c local/config.json` before optionally adding `--apply-cleanup`.
+
+## Preview checklist
+
+Use a private, empty directory for the output files. From the project root, create `local/` if needed. These commands run without a broker and never operate a relay. Choose new filenames each time.
+
+```sh
+dawon2mqtt profile --device B530-W --firmware 2.01.58
+dawon2mqtt backup -c examples/config.json --output local/preview-backup.json
+dawon2mqtt restore -c local/preview-backup.json --output local/preview-restored.json
+dawon2mqtt check -c local/preview-restored.json
+```
+
+The profile should report `passive`. This confirms the software policy only. The sample refers to fictional credential files. Supply your own test paths before running `doctor` or starting a collector.
+
+| Scenario | What the offline tests cover | Still needs hardware |
+| --- | --- | --- |
+| B530-W 2.01.58 | Simulated registration, relay state, zero watts, voltage, current and power factor | Actual reporting cadence, accuracy and broker compatibility |
+| MQTT reconnect | Stable Discovery IDs, expiry per field, timestamp replay rejection with a matching checkpoint | Broker settings and device reconnect behavior |
+| Multiple channels | Separate state topics and availability for two synthetic relays | Device protocol and control |
+
+Only live, non-retained reports qualify. A device publishing exclusively with RETAIN will stay silent here. Reports without timestamps use receipt time. Identical values alone cannot distinguish a new sample from a duplicate. Keep energy statistics on the original source.
+
+For a migration rehearsal, use a separate test broker, instance name and Home Assistant. Check each unit and timestamp against the original source before considering a switch. If reports stop, stop the test collector and leave the original integration running. The backup contains configuration only. Preserve credential files, certificates and a matching checkpoint separately. Keep aliases and the instance name stable when restoring the same installation.

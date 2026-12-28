@@ -136,6 +136,13 @@ class Profiles(unittest.TestCase):
             self.assertFalse(adapter.commands)
             self.assertIn((configs[0]["state_topic"], "ON"), sent)
             self.assertIn((configs[1]["state_topic"], "OFF"), sent)
+            adapter.disconnect(adapter.dst)
+            sent.clear()
+            adapter.connect(adapter.dst)
+            replayed = [json.loads(text) for topic, text in sent if topic.endswith("/config")]
+            self.assertEqual(replayed, configs)
+            self.assertIn((configs[0]["state_topic"], "ON"), sent)
+            self.assertIn((configs[1]["state_topic"], "OFF"), sent)
             now += d.ttl - 10
             sent.clear()
             adapter.tick()

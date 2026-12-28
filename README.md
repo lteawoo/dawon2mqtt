@@ -6,6 +6,8 @@ Dawon2MQTT connects compatible Dawon Wi-Fi devices to Home Assistant over MQTT. 
 
 **Experimental.** Tests use simulated plugs, isolated MQTT brokers and Home Assistant. Pairing, relay control and measurement accuracy still need testing on real hardware. This is an independent community project.
 
+![Dashboard with synthetic devices](docs/en/dashboard.png)
+
 ## Try the dashboard
 
 Use a Python 3.11+ virtual environment in the project root. For the English and Korean dashboard, build the UI before installing from source. Use Node.js 24 and pnpm 11. If you skip the first two commands, the CLI and the original Korean dashboard still work.
@@ -28,6 +30,8 @@ Open [the local dashboard](http://127.0.0.1:8766/) on the same computer. The dem
 Use the [setup guide](docs/en/quickstart.md#add-devices-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
 
 Before starting the collector, [run the offline checks](docs/en/quickstart.md#before-starting-the-collector) to catch missing credentials, output conflicts and mismatched checkpoints.
+
+For a first evaluation, [rehearse backup and recovery](docs/en/quickstart.md#preview-checklist) with the sample configuration. Keep existing automations and power supplies in place.
 
 ## Device profiles
 
