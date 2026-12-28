@@ -398,10 +398,13 @@
         : "최근 진단 " + new Date(data.at * 1000).toLocaleTimeString("ko-KR");
     }
     async function refresh() {
+      let demo = false;
       try {
         const r = await fetch("/status");
         if (!r.ok) throw Error();
-        render(await r.json());
+        const data = await r.json();
+        demo = data.demo === true;
+        render(data);
       } catch {
         $("devices").replaceChildren();
         $("counts").replaceChildren();
@@ -410,7 +413,7 @@
         $("info").textContent =
           "진단 파일을 읽을 수 없습니다. 수집기와 파일 경로를 확인하세요.";
       } finally {
-        if ($("badge").textContent !== "모의 데이터") setTimeout(refresh, 5000);
+        if (!demo) setTimeout(refresh, 5000);
       }
     }
     refresh();

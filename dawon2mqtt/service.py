@@ -315,6 +315,7 @@ class Adapter:
             "counts": dict(self.count),
             "devices": {
                 d.alias: {
+                    "name": d.name,
                     "model": d.model,
                     "ttl": d.ttl,
                     "values": {k: self.last[d.alias, k][0] for k in FIELDS if self.fresh(d, k)},
