@@ -41,6 +41,7 @@ def main():
     p.add_argument("--size", type=int, default=2)
     p.add_argument("--demo", action="store_true")
     p.add_argument("--http-port", type=int, default=8766)
+    p.add_argument("--ui-dir", type=Path, help="trusted dashboard folder with a single index.html")
     args = p.parse_args()
     import sys
 
@@ -68,7 +69,10 @@ def main():
         print(json.dumps(simulate(args.seconds, args.size)))
         return
     if args.operation == "dashboard":
-        dashboard(args.health, args.http_port, args.demo)
+        try:
+            dashboard(args.health, args.http_port, args.demo, args.ui_dir)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
         return
     if args.operation in ("backup", "restore"):
         if not args.output:

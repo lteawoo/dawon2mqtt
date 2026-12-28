@@ -1,0 +1,88 @@
+"""Read-only projection for the shared local management UI."""
+
+import math
+import time
+
+from .protocol import FIELDS, KEY, SLUG
+
+
+def unavailable(status):
+    return {
+        "schema": 1,
+        "product": "dawon",
+        "demo": False,
+        "updated_at": None,
+        "stale": True,
+        "connections": [{"id": key, "status": status} for key in ("source", "destination")],
+        "devices": [],
+    }
+
+
+def _number(value):
+    return type(value) in (int, float) and math.isfinite(value) and value >= 0
+
+
+def _field(device, key, source, expired, elapsed):
+    received = device["received"].get(key)
+    if received is not None and not _number(received):
+        raise ValueError("invalid receipt time")
+    age = device["age_s"].get(key)
+    if age is not None and not _number(age):
+        raise ValueError("invalid measurement age")
+    value = device["values"].get(key)
+    valid = value in ("ON", "OFF") if key == "relay" else _number(value)
+    if expired:
+        status = "stale"
+    elif source != "current":
+        status = source
+    elif device["model_conflict"]:
+        status = "error"
+    elif received is None:
+        status = "waiting"
+    elif age is None or age + elapsed >= device["ttl"] or key not in device["current"]:
+        status = "stale"
+    elif valid:
+        status = "current"
+    else:
+        status = "error"
+    return {
+        "id": key,
+        "status": status,
+        "value": value if status == "current" else None,
+        "unit": FIELDS[key][2],
+        "at": received,
+    }
+
+
+def public_status(doc, *, demo=False):
+    """Only the CLI can select demo mode. Never forward arbitrary health fields."""
+    updated = doc["at"]
+    if not _number(updated) or not isinstance(doc["devices"], dict):
+        raise ValueError("invalid report")
+    elapsed = 0 if demo else time.time() - updated
+    expired = not 0 <= elapsed < 15
+    result = unavailable("stale")
+    result.update(updated_at=updated, stale=expired, demo=demo)
+    for connection in result["connections"]:
+        online = doc[connection["id"]]
+        if type(online) is not bool:
+            raise ValueError("invalid broker status")
+        if not expired:
+            connection["status"] = "current" if online else "offline"
+    source = result["connections"][0]["status"]
+    for alias, device in doc["devices"].items():
+        if not SLUG.fullmatch(alias) or not _number(device["ttl"]):
+            raise ValueError("invalid device")
+        name = device.get("name", alias)
+        if not isinstance(name, str) or KEY.search(name) or not 1 <= len(name) <= 60:
+            name = alias
+        model = device["model"]
+        result["devices"].append(
+            {
+                "id": alias,
+                "name": name,
+                "model": model if model in ("B530_W", "B530_WE", "B540_W", "B540_WE") else None,
+                "fields": [_field(device, key, source, expired, elapsed) for key in FIELDS],
+            }
+        )
+    return result

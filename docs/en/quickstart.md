@@ -17,6 +17,17 @@ Expect two configured devices, zero enabled command profiles and a `passive` res
 
 Open [the dashboard](http://127.0.0.1:8766/) locally. **기기** displays plug readings. **연결 진단** shows broker and message status. **설정 준비** previews configuration in your browser. Close the preview with Ctrl+C. No real device is required.
 
+## Read-only status API
+
+Run `dawon2mqtt dashboard --demo` and open [the status endpoint](http://127.0.0.1:8766/api/v1/status). For local measurements, replace `--demo` with `--health /path/to/health.json`. Keep this unauthenticated server on the same computer. Do not forward its port.
+
+- `GET /api/v1/status` returns schema 1 with the product ID `dawon`, demo flag, report time, freshness, broker connections and device fields. Device IDs use local aliases. Names and readings are private. The response excludes broker credentials, topic keys and raw messages.
+- `source` and `destination` are the device and Home Assistant brokers. A disconnected destination does not invalidate local readings.
+- Each field has its own status, value, unit and last receipt time in Unix seconds. The measurement age governs expiration. Only current readings have values. A real reading of 0 W is numeric zero. Missing or expired readings use `null`.
+- Missing and unreadable reports return HTTP 200 with `stale: true`, no devices and connection states `waiting` and `error`, respectively. A live report expires after 15 seconds. Demo values stay fixed.
+
+The existing dashboard and `/status` remain available by default. To preview a trusted, self-contained build, run `dawon2mqtt dashboard --demo --ui-dir frontend/dist` after building the frontend. Only its `index.html` is served at `/`. The server does not expose other files from that directory. Restart the dashboard after changing the build.
+
 ## Isolated test broker
 
 For a Linux test environment with Docker Compose, create a disposable broker and adapter from the project root as an ordinary user.
@@ -41,3 +52,11 @@ Only proceed if a test device is already sending compatible reports. No physical
 4. Stop with `docker compose down`. Previously retained Discovery topics can remain on the destination broker.
 
 Read the [security guidance](../../SECURITY.md) before using experimental settings.
+
+## Management UI preview
+
+Use Node 24 and pnpm 11. In `frontend`, run `pnpm install --frozen-lockfile --ignore-scripts` and `pnpm build`. Open `frontend/dist/index.html` directly to compare Flow, List and Cards with fictional readings. Use the following command from the repository root to run the same UI against the local demo API. Keep the server on loopback.
+
+```sh
+dawon2mqtt dashboard --demo --ui-dir frontend/dist
+```

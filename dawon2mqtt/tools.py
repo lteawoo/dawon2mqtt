@@ -5,6 +5,7 @@ from pathlib import Path
 
 from .protocol import packet, profile
 from .service import Adapter, configure
+from .status import public_status, unavailable
 
 
 def transfer(source, target, backup):
@@ -126,8 +127,19 @@ def snapshot(doc):
     return doc
 
 
-def dashboard(path, port, demo):
+def dashboard_server(path, port, demo, ui_dir=None):
     fixture = simulate() if demo else None
+    index = (ui_dir or Path(__file__).parent) / "index.html"
+    if index.is_symlink() or not index.is_file():
+        raise ValueError("dashboard requires a trusted regular index.html")
+    page = index.read_bytes()
+
+    def read_report():
+        if fixture is not None:
+            return fixture
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc.pop("demo", None)
+        return doc
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -141,13 +153,27 @@ def dashboard(path, port, demo):
             ) not in (None, "same-origin", "none"):
                 return self.send_error(403)
             if self.path == "/":
-                data = Path(__file__).with_name("index.html").read_bytes()
+                data = page
                 kind = "text/html"
-            elif self.path == "/status":
+            elif self.path in ("/status", "/api/v1/status"):
+                legacy = self.path == "/status"
                 try:
-                    data = json.dumps(snapshot(fixture or json.loads(path.read_text()))).encode()
-                except (OSError, KeyError, ValueError, TypeError):
-                    return self.send_error(503)
+                    doc = read_report()
+                    body = snapshot(doc) if legacy else public_status(doc, demo=demo)
+                    data = json.dumps(body, allow_nan=False).encode()
+                except (
+                    OSError,
+                    KeyError,
+                    ValueError,
+                    TypeError,
+                    AttributeError,
+                    OverflowError,
+                    RecursionError,
+                ) as exc:
+                    if legacy:
+                        return self.send_error(503)
+                    status = "waiting" if isinstance(exc, FileNotFoundError) else "error"
+                    data = json.dumps(unavailable(status)).encode()
                 kind = "application/json"
             else:
                 return self.send_error(404)
@@ -155,6 +181,7 @@ def dashboard(path, port, demo):
             self.send_header("Content-Type", kind + "; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
             self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header(
                 "Content-Security-Policy",
                 "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'",
@@ -162,6 +189,10 @@ def dashboard(path, port, demo):
             self.end_headers()
             self.wfile.write(data)
 
-    with ThreadingHTTPServer(("127.0.0.1", port), Handler) as server:
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+
+
+def dashboard(path, port, demo, ui_dir=None):
+    with dashboard_server(path, port, demo, ui_dir) as server:
         print(f"http://127.0.0.1:{server.server_port}", flush=True)
         server.serve_forever()
