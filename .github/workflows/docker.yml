@@ -21,8 +21,9 @@ jobs:
           persist-credentials: false
           ref: ${{ inputs.tag }}
       - run: |
+          set -u
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][a-zA-Z0-9.-]+)?$ ]]
-          docker build --label "org.opencontainers.image.source=$GITHUB_SER0.2.0-rc.1_URL/$GITHUB_dawon2mqttSITORY" -t "$IMAGE:$TAG" .
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" -t "$IMAGE:$TAG" .
           docker run --rm --network none --read-only --cap-drop ALL -v "$PWD/examples:/samples:ro" "$IMAGE:$TAG" check -c /samples/config.json
       - env:
           GH_TOKEN: ${{ github.token }}

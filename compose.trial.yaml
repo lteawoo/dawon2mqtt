@@ -41,7 +41,7 @@ services:
       retries: 10
   trial-adapter:
     build: .
-    image: dawon2mqtt:0.2.0rc1-trial
+    image: dawon2mqtt:local-trial
     user: "${D2M_UID:-1000}:${D2M_GID:-1000}"
     depends_on:
       meter-broker:
