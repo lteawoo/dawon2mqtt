@@ -1,12 +1,14 @@
 import json
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 from dawon2mqtt.pair import provision
 from dawon2mqtt.protocol import Device, packet, readings
 from dawon2mqtt.service import Adapter, configure
+from dawon2mqtt.watch import TOPICS, connect
 
 
 class Fake:
@@ -77,8 +79,6 @@ class Checks(unittest.TestCase):
         self.assertFalse(self.app.fresh(self.desk, "power"))
 
     def test_trial_has_no_write_permissions(self):
-        from tempfile import TemporaryDirectory
-
         from dawon2mqtt.trial import create
 
         with TemporaryDirectory() as directory:
@@ -115,6 +115,89 @@ class Checks(unittest.TestCase):
         self.power(9, retained=True)
         self.power(12, duplicate=True)
         self.assertFalse(self.app.last)
+
+    def test_live_only_subscriptions(self):
+        self.src.subscribe = Mock()
+        self.app.connect(self.src)
+        # Simulate a successful CONNACK and SUBACK without contacting a broker.
+        scan = Mock()
+        ok = SimpleNamespace(is_failure=False)
+
+        def start():
+            scan.on_connect(scan, None, None, ok, None)
+            scan.on_subscribe(scan, None, 1, [ok] * len(TOPICS), None)
+
+        scan.loop_start.side_effect = start
+        connect(self.cfg, "source", scan, TOPICS)
+        watches = scan.subscribe.call_args.args[0]
+        self.assertEqual([topic for topic, _ in watches], TOPICS)
+        self.assertEqual(self.src.subscribe.call_count, len(self.app.routes))
+        options = [call.kwargs["options"] for call in self.src.subscribe.call_args_list]
+        for opt in options + [opt for _, opt in watches]:
+            self.assertEqual(opt.retainHandling, 2)
+            self.assertTrue(opt.retainAsPublished)
+
+    def test_b530w_passive_replay_across_restart(self):
+        self.feed(
+            self.desk,
+            "register",
+            "rg",
+            [{"n": "/3/0/1", "sv": "PM_B530-W"}, {"n": "/3/0/3", "sv": "2.01.58"}],
+        )
+        readings = [
+            {"n": path, "sv": value, "ti": self.now}
+            for path, value in (
+                ("/100/0/31", "true"),
+                ("/100/0/11", "0"),
+                ("/100/0/1", "220.2"),
+                ("/100/0/2", "0"),
+                ("/100/0/3", "0.85"),
+                ("/100/0/21", "52"),
+            )
+        ]
+        self.feed(self.desk, "notify", "n", readings)
+        desk = self.app.status()["devices"]["desk"]
+        self.assertEqual(desk["firmware"], "2.01.58")
+        self.assertFalse(desk["writable"])
+        self.assertEqual(
+            desk["values"],
+            {"relay": "ON", "power": 0, "voltage": 220.2, "current": 0, "factor": 85},
+        )
+        configs = {
+            topic: json.loads(body) for topic, body, _ in self.dst.sent if topic.endswith("/config")
+        }
+        self.assertEqual(len(configs), 5)
+        self.assertTrue(all("command_topic" not in cfg for cfg in configs.values()))
+        self.assertEqual(len({tuple(cfg["device"]["identifiers"]) for cfg in configs.values()}), 1)
+        self.now += 10
+        self.app.disconnect(self.dst)
+        self.dst.sent.clear()
+        self.app.connect(self.dst)
+        self.assertEqual(
+            {
+                topic: json.loads(value)
+                for topic, value, _ in self.dst.sent
+                if topic.endswith("/config")
+            },
+            configs,
+        )
+        self.app.disconnect(self.src)
+        self.app.connect(self.src)
+        self.feed(self.desk, "notify", "n", readings)
+        self.assertFalse(self.app.last)
+        self.assertEqual(self.app.count["old"], 5)
+        with TemporaryDirectory() as directory:
+            state = Path(directory) / "state.json"
+            self.app.checkpoint(state)
+            self.app = Adapter(self.cfg, self.src, self.dst, lambda: self.now)
+            self.app.checkpoint(state, restore=True)
+            self.app.connect(self.src)
+            self.app.connect(self.dst)
+            self.feed(self.desk, "notify", "n", readings)
+            self.assertFalse(self.app.last)
+            self.feed(self.desk, "notify", "n", [{"n": "/100/0/11", "sv": "5.1", "ti": self.now}])
+            self.assertEqual(self.app.status()["devices"]["desk"]["values"], {"power": 5.1})
+        self.assertFalse(self.src.sent)
 
     def test_passive_device(self):
         self.power(12)

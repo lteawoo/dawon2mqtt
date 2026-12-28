@@ -50,7 +50,15 @@ jobs:
         run: |
           export D2M_UID=$(id -u) D2M_GID=$(id -g)
           docker run --rm --network none --user "$D2M_UID:$D2M_GID" -v "$PWD:/work" smoke init-trial --directory /work/trial --device DAWONDNS-B530_W-000000000001
-          export COMPOSE_FILE=compose.trial.yaml
+          cat > "$RUNNER_TEMP/offline.yaml" <<'YAML'
+          services:
+            meter-broker:
+              ports: !reset []
+          networks:
+            default:
+              internal: true
+          YAML
+          export COMPOSE_FILE="compose.trial.yaml:$RUNNER_TEMP/offline.yaml"
           trap 'docker compose down -v' EXIT
           docker compose up -d --build
           check_adapter() {
