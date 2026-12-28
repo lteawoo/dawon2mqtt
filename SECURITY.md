@@ -25,3 +25,9 @@ The current development branch is the target for security fixes during the previ
 ## 보안 신고
 
 가능하면 위의 비공개 신고 양식을 이용하세요. 양식을 사용할 수 없다면 공개 이슈에서 비공개 연락 방법만 요청하세요. 기기 식별자, 실제 계정 정보, 원본 로그는 올리지 마세요. 로컬 진단 화면에는 인증이 없으므로 외부에 노출하지 마세요.
+
+## Local broker profiles
+
+Use a private directory accessible only to the service owner. The optional setup screen writes a sibling `.brokers.json` file and private `mqtt-*` directories with **plaintext** password files and public CA certificates. Adding a profile writes these files immediately. Restoring a configuration does not delete profiles. Never commit or share them, discovery output or rule journals. Keep local connection details out of issue reports. Restrict discovery to a dedicated broker namespace. Review cleanup before enabling writes.
+
+연결 설정은 서버의 설정 파일 옆에 `.brokers.json` 파일과 `mqtt-*` 폴더로 저장됩니다. **비밀번호는 별도 파일에 평문으로 저장됩니다.** 본인만 접근할 수 있는 폴더를 사용하세요. 연결을 추가하는 즉시 저장되며 설정을 되돌려도 남습니다. 연결 정보, 탐색 결과, 규칙 관리 파일을 공유하지 마세요. 외부 항목을 지우기 전에 정리 대상을 확인하세요.

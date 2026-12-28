@@ -23,6 +23,8 @@ def main():
             "backup",
             "restore",
             "profile",
+            "discover",
+            "cleanup",
         ],
     )
     p.add_argument("--directory", default="trial")
@@ -53,7 +55,18 @@ def main():
     ui.add_argument(
         "--legacy", action="store_true", help="open the original dashboard and MQTT setup wizard"
     )
+    p.add_argument("--apply-cleanup", action="store_true")
     args = p.parse_args()
+    if args.operation in ("discover", "cleanup"):
+        from .watch import cleanup, observe
+
+        if args.operation == "discover":
+            if not args.output or not 1 <= args.seconds <= 86400:
+                p.error("choose --output and --seconds (1 to 86400)")
+            observe(args.config, args.output, args.seconds)
+        else:
+            cleanup(args.config, args.apply_cleanup)
+        return
     import sys
 
     from .meter import Meter

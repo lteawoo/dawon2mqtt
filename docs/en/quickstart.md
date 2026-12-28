@@ -27,7 +27,7 @@ Expect two configured devices, zero enabled command profiles and a `passive` res
 
 Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Compare the readings from a plug with the individual relay states on a four-outlet strip or a two-gang switch. The strip, switch and standalone meter are simulated examples only. See [device profiles](../../README.md#device-profiles) for hardware support. Open Diagnostics to check broker connections and model support. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo.
 
-For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 준비** tab generates a configuration preview in your browser. It never applies changes.
+For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 미리보기** tab generates a configuration preview in your browser. It never applies changes.
 
 ## Add devices from a local file
 
@@ -39,7 +39,7 @@ dawon2mqtt dashboard --setup-config local/practice.json --inventory integration/
 ```
 
 1. Open the [dashboard](http://127.0.0.1:8766/) and open **Device setup** to select a sample device. The inventory is an adapter configuration file. The dashboard reads the list locally without scanning the network or pairing devices.
-2. Review the selection and save within five minutes. The first save copies broker and instance settings from the inventory. Later saves keep existing settings and add only the selected devices. New devices start in passive mode even if the inventory enables control. If the files change, reload and review again.
+2. Review the selection and save within five minutes. The first save copies broker and instance settings from the inventory. Later saves apply reviewed device and broker changes. New devices start in passive mode even if the inventory enables control. If the files change, reload and review again.
 3. Undo the last save to restore the previous file. Undoing the first save removes the newly created file. The dashboard keeps one unencrypted backup beside the target and checks that the saved file still matches before restoring it.
 
 For your own plugs, prepare an inventory using [the example](../../examples/config.json) with verified topic keys, unique aliases and your broker settings. Use a different target from the practice file. By default the dashboard checks local settings and any referenced CA or password files. Add `--check-connections` to test TCP and, if configured, TLS at startup. This does not test MQTT login or publish messages. To see measurements, pass `--health` with a separate collector report.
@@ -87,3 +87,21 @@ Read the [security guidance](../../SECURITY.md) before using experimental settin
 ## Packages and Docker
 
 After building the UI, run `python -m pip wheel . --no-deps`. The wheel includes the dashboard and requires only Python at runtime. Docker builds the dashboard in a separate Node stage. The default container runs the collector only. To use the dashboard with a container, mount a private host directory for the report, update the collector and health check paths together, and start the dashboard on the host with `--health` pointing to the shared file. Keep port 8766 private.
+
+## Connections and unlinking
+
+The dashboard is read-only by default. Use a private directory and start with `--setup-config`. In **Device setup → New MQTT connection**, enter a name, host, port and optional account. Remote brokers require a PEM CA certificate. Demo mode never accepts credentials.
+
+**Add connection** immediately creates the server-side profile and credential files without contacting a broker. Select a profile and devices, review the projected entity count, then save. Restart the service to load the file. Before editing, the setup screen refreshes the inventory file every 15 seconds. **Recheck** reloads it immediately. **Recent status changes** shows up to 60 observations from the current tab, cleared on reload.
+
+Uncheck a registered device to review unlinking. This does not switch power. Stop the old collector before cleanup and review removals before another save replaces the backup. Change brokers separately from unlinking. Restore only rolls back the last configuration file. Profiles, external rules and deleted HA entries have separate lifecycles.
+
+Start with `dawon2mqtt dashboard --setup-config local/config.json` to save both brokers, even with no devices. Only devices already reporting to the device broker can be observed. In a second terminal run
+
+```sh
+dawon2mqtt discover -c local/config.json --output local/found.json --seconds 180
+```
+
+Choose a new output file. The observer subscribes only to registration and notification messages, ignoring retained and duplicate deliveries. Registration can supply firmware. Silent devices will not appear during this window. No reset or power change is needed.
+
+Reopen the dashboard with `--inventory local/found.json`. Recheck as the file changes. New devices are passive. Preview retired HA Discovery entries with `dawon2mqtt cleanup -c local/config.json` before optionally adding `--apply-cleanup`.

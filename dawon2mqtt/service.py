@@ -36,7 +36,7 @@ def configure(cfg):
         raise ValueError("bad installation")
     devices = [Device(**item) for item in cfg["devices"]]
     if (
-        not devices
+        not isinstance(cfg["devices"], list)
         or len(devices) > 64
         or len({d.alias for d in devices}) != len(devices)
         or len({d.key.lower().split("-")[-1] for d in devices}) != len(devices)
