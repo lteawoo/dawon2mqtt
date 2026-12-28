@@ -17,16 +17,17 @@ EXAMPLE = Path(__file__).parents[1] / "integration/config.json"
 class GuidedSetup(unittest.TestCase):
     def test_tls_probe_minimum_version(self):
         with (
-            patch("dawon2mqtt.setup.ssl.create_default_context") as create,
+            patch("ssl.SSLContext.load_verify_locations") as load,
+            patch("ssl.SSLContext.wrap_socket", autospec=True) as wrap,
             patch("dawon2mqtt.setup.socket.create_connection"),
         ):
             _check({"host": "broker.example", "port": 8883, "ca": "ca.pem"}, True)
-            create.assert_called_once_with(cafile="ca.pem")
-            self.assertEqual(create.return_value.minimum_version, ssl.TLSVersion.TLSv1_2)
-            self.assertEqual(
-                create.return_value.wrap_socket.call_args.kwargs["server_hostname"],
-                "broker.example",
-            )
+            load.assert_called_once_with(cafile="ca.pem")
+            context = wrap.call_args.args[0]
+            self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
+            self.assertTrue(context.check_hostname)
+            self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
+            self.assertEqual(wrap.call_args.kwargs["server_hostname"], "broker.example")
 
     def setUp(self):
         folder = TemporaryDirectory()
