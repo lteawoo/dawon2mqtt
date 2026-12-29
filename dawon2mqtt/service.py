@@ -269,14 +269,20 @@ class Adapter:
             if stamp is not None and (
                 now - stamp >= d.ttl
                 or stamp <= self.water.get(key, 0)
-                or (key in self.last and stamp < self.last[key][1])
+                # A lagging sensor clock is not comparable to a receipt-only
+                # observation. Keep the conservative barrier for relay commands.
+                or (k == "relay" and key in self.last and stamp < self.last[key][1])
             ):
                 self.count["old"] += 1
                 continue
             if stamp is not None:
                 self.water[key] = stamp
                 self.dirty = True
-            self.meters[d.alias].sample(k, value, stamp if stamp is not None else now, now, d.ttl)
+            meter = self.meters[d.alias]
+            if k == "power" and key in self.last and (stamp is None) != (self.last[key][2] is None):
+                # Receipt and device clocks can disagree. Start a new interval at each handoff.
+                meter.disconnect()
+            meter.sample(k, value, stamp if stamp is not None else now, now, d.ttl)
             self.last[key] = (value, stamp if stamp is not None else now, stamp)
             self.count["accepted"] += 1
             if k == "relay" and d.alias in self.pending and self.pending[d.alias][0] == value:

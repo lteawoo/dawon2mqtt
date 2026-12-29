@@ -42,6 +42,9 @@ def main():
     p.add_argument("--baseline")
     p.add_argument("--seconds", type=int, default=3600)
     p.add_argument("--size", type=int, default=2)
+    p.add_argument(
+        "--interval", type=int, help="simulate at a fixed interval in seconds (30 to 86400)"
+    )
     p.add_argument("--demo", action="store_true")
     p.add_argument("--http-port", type=int, default=8766)
     p.add_argument("--setup-config", type=Path, help="allow reviewed local configuration edits")
@@ -99,7 +102,9 @@ def main():
         )
         return
     if args.operation == "simulate":
-        print(json.dumps(simulate(args.seconds, args.size)))
+        if args.interval is not None and not 30 <= args.interval <= 86400:
+            p.error("choose a simulation interval between 30 and 86400 seconds")
+        print(json.dumps(simulate(args.seconds, args.size, args.interval)))
         return
     if args.operation == "dashboard":
         try:
