@@ -1,62 +1,52 @@
 # Dawon2MQTT
 
-[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Architecture](docs/architecture/README.md) · [Security](SECURITY.md)
+[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Compatibility](docs/en/onboarding.md) · [Discussions](https://github.com/lteawoo/dawon2mqtt/discussions)
 
-Dawon2MQTT connects compatible Dawon Wi-Fi devices to Home Assistant over MQTT. It uses Discovery to register the fields each device supports. The local dashboard shows device status, the latest readings and gaps in reporting.
+[![CI](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml) · Python 3.11+ · [Apache-2.0](LICENSE)
 
-**Experimental.** Tests use simulated plugs, isolated MQTT brokers and Home Assistant. Pairing, relay control and measurement accuracy still need testing on real hardware. This is an independent community project.
+Dawon2MQTT reads reports from Dawon Wi-Fi plugs over MQTT and publishes their states and measurements to Home Assistant using MQTT Discovery. The local dashboard shows the latest readings and gaps in reporting.
 
-![Dashboard with synthetic devices](docs/en/dashboard.png)
+> **Experimental** · You need access to a broker that already receives compatible reports. Dawon2MQTT cannot import plugs from SmartThings or a vendor account. Keep working plugs connected to their current service.
+
+## Device profiles
+
+| Model | Firmware | What the adapter can do |
+| --- | --- | --- |
+| B530-W | Including 2.01.58 | Read compatible reports only. No Wi-Fi setup or relay control. |
+| B530-WE, B540-WE | Unverified | Read compatible reports only. |
+| B540-W | 1.01.24 | Read by default. [Lab setup](docs/en/operations.md) is experimental. Polling, clock replies and control require a matching registration and explicit opt-in. |
+| B540-W | Other or unknown | Read compatible reports only. |
+| M130 series and other models | Any | Unsupported. |
+
+These are software profiles. Tests use simulated devices, isolated brokers and Home Assistant. Pairing, measurement accuracy and relay control still need hardware verification. [Check your setup before connecting a plug](docs/en/onboarding.md).
 
 ## Try the dashboard
 
-Use a Python 3.11+ virtual environment in the project root. For the English and Korean dashboard, build the UI before installing from source. Use Node.js 24 and pnpm 11. If you skip the first two commands, the CLI and the original Korean dashboard still work.
+No plug, broker or Home Assistant instance is needed. From a [fresh checkout and virtual environment](docs/en/quickstart.md#offline-demonstration), build the bilingual UI with Node.js 24 and pnpm 11.
 
 ```sh
 pnpm --dir frontend install --frozen-lockfile --ignore-scripts
 pnpm --dir frontend build
 python -m pip install .
-```
-
-```sh
-dawon2mqtt check -c examples/config.json
+dawon2mqtt profile --device B530W --firmware 2.01.58
 dawon2mqtt dashboard --demo
 ```
 
-Open [the local dashboard](http://127.0.0.1:8766/) on the same computer. The demo needs no devices or broker. Stop it with Ctrl+C. To open the original MQTT setup wizard, run `dawon2mqtt dashboard --demo --legacy`.
+`passive` is the result of an offline profile lookup. Open [the demo](http://127.0.0.1:8766/) on the same computer. Press Ctrl+C to stop.
 
-## Add devices from a local file
+![Demo dashboard showing simulated devices and readings](docs/en/dashboard.png)
 
-Use the [setup guide](docs/en/quickstart.md#add-devices-from-a-local-file) to try adding two sample plugs. The dashboard can only save changes when you specify `--setup-config`. Review your selection before saving. You can undo the last save before restarting the collector.
+The strip, wall switch and meter are simulated. The adapter has no Zigbee or Matter transport.
 
-Before starting the collector, [run the offline checks](docs/en/quickstart.md#before-starting-the-collector) to catch missing credentials, output conflicts and mismatched checkpoints.
+## Using the adapter
 
-For a first evaluation, [rehearse backup and recovery](docs/en/quickstart.md#preview-checklist) with the sample configuration. Keep existing automations and power supplies in place.
+- [Add sample devices](docs/en/quickstart.md#add-devices-from-a-local-file) and [check the configuration](docs/en/quickstart.md#before-starting-the-collector) before starting the collector.
+- [Connect a test broker](docs/en/operations.md) and review [MQTT permissions](docs/architecture/README.md). Keep polling, clock replies and control off during evaluation.
+- [Understand readings and recovery](docs/en/operations.md#checking-energy). Fields expire independently. A fresh 0 W is valid. Estimates and unverified energy fields stay out of Home Assistant energy statistics.
+- [Review the test coverage](docs/en/quickstart.md#preview-checklist) and rehearse recovery with sample data.
 
-## Device profiles
+## Contributing
 
-A profile describes the device type, its channels and the fields each channel provides. Only the Wi-Fi plugs below have protocol support. Multi-channel examples use simulated data only.
+[Report compatibility](https://github.com/lteawoo/dawon2mqtt/issues/new?template=compatibility.yml) · [Development and tests](CONTRIBUTING.md) · [Report a security issue privately](SECURITY.md)
 
-| Profile | Behavior |
-| --- | --- |
-| B530-W, B530-WE, B540-WE | Reads compatible MQTT reports only. Initial setup and relay commands are unsupported, including on B530-W 2.01.58. |
-| B540-W | Reads reports by default. The experimental profile requires model and firmware 1.01.24 in the registration message before polling, clock replies or relay commands can be enabled. |
-| M130 and other models | Unsupported. A matching version string alone cannot establish compatibility. |
-
-The adapter expects an explicitly configured plug that already reports to a compatible broker. It cannot import devices from vendor accounts or SmartThings. The adapter cannot communicate with Zigbee or Matter devices, multi-outlet strips, wall switches or standalone meters.
-
-- Relay state, power, voltage, current and power factor expire independently. A fresh zero reading remains valid.
-- The dashboard estimates energy from power readings and shows how much time it skipped. Estimates and unverified meter fields never enter Home Assistant energy statistics.
-- The sample configuration disables polling, clock replies and control. Keep these defaults during evaluation.
-- **Do not reset a working plug.** Experimental provisioning changes Wi-Fi and server settings and can break existing app links, automations and history.
-
-## Development
-
-```sh
-python -m unittest discover -s tests -q
-dawon2mqtt simulate --seconds 3600 --size 2
-```
-
-The simulation advances a virtual clock. It does not run a real-time soak test. The fixture in `integration/ha.py` requires a disposable, loopback-only environment. Never run it against an operational Home Assistant instance.
-
-See the [English quickstart](docs/en/quickstart.md) or [한국어 빠른 시작](docs/ko/quickstart.md) for details. Licensed under [Apache-2.0](LICENSE).
+An independent community project, unaffiliated with the manufacturer.
