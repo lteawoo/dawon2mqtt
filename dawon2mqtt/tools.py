@@ -1,9 +1,11 @@
 import json
 import secrets
 import time
+from functools import cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from .onboarding import Sink, catalog
 from .protocol import packet, profile
 from .service import Adapter, configure
 from .setup import Conflict, Setup
@@ -23,16 +25,6 @@ def transfer(source, target, backup):
     with target.open("x", encoding="utf8") as handle:
         target.chmod(0o600)
         json.dump(doc, handle, indent=2, ensure_ascii=False)
-
-
-class Sink:
-    def publish(self, *args, **kwargs):
-        return self
-
-    rc = 0
-
-    def subscribe(self, *args, **kwargs):
-        pass
 
 
 def simulate(seconds=3600, size=2, interval=None):
@@ -172,6 +164,8 @@ def dashboard_server(
         doc.pop("demo", None)
         return doc
 
+    examples = cache(catalog)
+
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
             pass
@@ -224,6 +218,8 @@ def dashboard_server(
         def do_GET(self):
             if not self.local():
                 return self.send_error(403)
+            if self.path == "/api/v1/onboarding":
+                return self.send_json(examples())
             if self.path == "/api/v1/setup":
                 return self.send_json(setup.snapshot() if setup else {"enabled": False})
             if self.path == "/":

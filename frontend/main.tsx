@@ -112,6 +112,7 @@ const labels: Record<string, string[]> = {
 };
 const titles = { bridge: "SmartThings Bridge", dawon: "Dawon2MQTT" };
 function App() {
+  const [guiding, setGuiding] = useState(false);
   const [wizard, setWizard] = useState(false);
   const [compact, setCompact] = useState(false),
     [sort, sortBy] = useState(false),
@@ -132,7 +133,11 @@ function App() {
       reset();
     };
     window.addEventListener("hashchange", changeProduct);
-    const close = () => show(!!history.state?.panel && !!origin.current);
+    const close = () => {
+      const panel = history.state?.panel;
+      setGuiding(panel === "guide");
+      show(!!panel && !!origin.current);
+    };
     window.addEventListener("popstate", close);
     return () => {
       window.removeEventListener("popstate", close);
@@ -331,6 +336,7 @@ function App() {
     device = "",
     setup = false,
   ) {
+    setGuiding(false);
     setWizard(setup);
     origin.current = e.currentTarget;
     open(device);
@@ -703,7 +709,8 @@ function App() {
         open={details}
         onOpenChange={(v) => {
           show(v);
-          if (!v && history.state?.panel) history.back();
+          if (!v && history.state?.panel)
+            history.go(history.state.panel === "guide" ? -2 : -1);
         }}
       >
         <Dialog.Portal>
@@ -721,15 +728,19 @@ function App() {
             }}
           >
             <Dialog.Title>
-              {wizard
-                ? ko("기기 설정", "Device setup")
-                : (chosen?.name ?? ko("연결 진단", "Diagnostics"))}
+              {guiding
+                ? ko("플러그 연결 방법", "Plug compatibility")
+                : wizard
+                  ? ko("기기 설정", "Device setup")
+                  : (chosen?.name ?? ko("연결 진단", "Diagnostics"))}
             </Dialog.Title>
             <Dialog.Description>
               {chosen && !b ? modelLabel(chosen, en) : titles[doc.product]} ·{" "}
-              {wizard
-                ? ko("로컬 설정", "Local settings")
-                : ko("읽기 전용", "Read only")}
+              {guiding
+                ? ko("오프라인 확인", "Offline check")
+                : wizard
+                  ? ko("로컬 설정", "Local settings")
+                  : ko("읽기 전용", "Read only")}
             </Dialog.Description>
             <Dialog.Close asChild>
               <Button
@@ -753,6 +764,11 @@ function App() {
                   </div>
                 )}
                 <Wizard
+                  guiding={guiding}
+                  openGuide={() => {
+                    history.pushState({ panel: "guide" }, "");
+                    setGuiding(true);
+                  }}
                   doc={doc}
                   en={en}
                   name={name}

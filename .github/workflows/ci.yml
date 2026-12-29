@@ -28,6 +28,8 @@ jobs:
       - run: ruff check . && ruff format --check .
       - run: python -m unittest discover -s tests -q
       - run: dawon2mqtt check -c examples/config.json
+      - run: dawon2mqtt onboard --device B530-W --firmware 2.01.58 --scenario reconnect
+      - run: dawon2mqtt onboard --device B540-W --firmware 1.01.24 --path spare --scenario setup
       - run: python -m pip check
       - run: pip-audit --local --progress-spinner off
         if: matrix.python == '3.12'
@@ -46,6 +48,7 @@ jobs:
           docker run --rm -i --network none --read-only --cap-drop ALL \
             --entrypoint python smoke -I - < tools/smoke_dashboard.py
       - run: docker run --rm --network none --read-only --cap-drop ALL -v "$PWD/examples:/samples:ro" smoke check -c /samples/config.json
+      - run: docker run --rm --read-only --network none smoke onboard --device B530-W --firmware 2.01.58 --scenario reconnect
       - name: Check disposable credentials and broker recovery
         run: |
           export D2M_UID=$(id -u) D2M_GID=$(id -g)

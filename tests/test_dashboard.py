@@ -125,6 +125,16 @@ class Dashboard(unittest.TestCase):
         finally:
             c.close()
 
+    def test_onboarding_is_local_and_read_only(self):
+        self.start()
+        path = "/api/v1/onboarding"
+        result = json.loads(self.request(path))
+        self.assertEqual(result["models"]["B530_W"]["routes"]["default"]["app"], "keep")
+        self.assertEqual(result["models"]["B540_W"]["routes"]["exact"]["spare"], "lab")
+        self.request(path, 403, {"Origin": "https://example.org"})
+        self.request(path, 501, method="POST")
+        self.assertEqual(list(self.directory.iterdir()), [])
+
     def test_loopback_and_demo(self):
         self.start(demo=True)
         self.assertEqual(self.address[0], "127.0.0.1")

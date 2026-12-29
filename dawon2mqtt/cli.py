@@ -3,6 +3,7 @@ import json
 import time
 from pathlib import Path
 
+from .onboarding import PATHS, SCENARIOS, guidance, rehearse, rehearse_setup
 from .service import configure, run
 
 
@@ -24,6 +25,7 @@ def main():
             "backup",
             "restore",
             "profile",
+            "onboard",
             "discover",
             "cleanup",
         ],
@@ -32,6 +34,8 @@ def main():
     p.add_argument("--host", default="192.168.43.1")
     p.add_argument("--device")
     p.add_argument("--firmware")
+    p.add_argument("--path", choices=PATHS, help="offline onboarding context")
+    p.add_argument("--scenario", choices=(*SCENARIOS, "setup"), help="offline exercise")
     p.add_argument("--broker")
     p.add_argument("--port", type=int, default=1883)
     p.add_argument("-c", "--config", type=Path, default=Path("config.json"))
@@ -61,6 +65,22 @@ def main():
     )
     p.add_argument("--apply-cleanup", action="store_true")
     args = p.parse_args()
+    if args.operation == "onboard":
+        if not args.device:
+            p.error("provide model with --device")
+        result = guidance(args.device, args.firmware, args.path or "app")
+        if args.scenario == "setup":
+            if result["action"] != "lab":
+                p.error("setup exercise requires --path spare and a supported model and firmware")
+            result["exercise"] = rehearse_setup()
+        elif args.scenario and result["model"]:
+            result["exercise"] = rehearse(result["model"], args.scenario)
+        print(json.dumps(result, indent=2))
+        if not result["model"] or not result.get("exercise", {}).get("passed", True):
+            raise SystemExit(1)
+        return
+    if args.path or args.scenario:
+        p.error("--path and --scenario require onboard")
     if args.operation == "doctor":
         from .doctor import diagnose
 
