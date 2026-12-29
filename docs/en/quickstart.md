@@ -1,6 +1,13 @@
 # Quickstart
 
+[Home](../../README.md) · [한국어](../ko/quickstart.md) · [Compatibility](onboarding.md) · [Lab and recovery](operations.md)
+
 ## Offline demonstration
+
+```sh
+git clone https://github.com/lteawoo/dawon2mqtt.git
+cd dawon2mqtt
+```
 
 Use Python 3.11 or later. Run these commands from a fresh checkout. The activation command below is for POSIX shells. In Windows PowerShell use `.venv\Scripts\Activate.ps1`.
 
@@ -25,7 +32,7 @@ dawon2mqtt dashboard --demo
 
 Expect two configured devices, zero enabled command profiles and a `passive` result. The example uses fictitious endpoints and IDs. Validation checks structure only. A profile lookup performs no device discovery.
 
-Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Compare the readings from a plug with the individual relay states on a four-outlet strip or a two-gang switch. The strip, switch and standalone meter are simulated examples only. See [device profiles](../../README.md#device-profiles) for hardware support. Open Diagnostics to check broker connections and model support. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo.
+Open [the dashboard](http://127.0.0.1:8766/) on the same computer. Compare the readings from a plug with the individual relay states on a four-outlet strip or a two-gang switch. The strip, switch and standalone meter are simulated examples only. See [device profiles](../../README.md#device-profiles) for hardware support. Open Diagnostics to check broker connections and model support. A reading of 0 W means the plug reported zero. A dash means there is no current reading. Press Ctrl+C in the terminal to stop the demo. Run `dawon2mqtt dashboard --demo --legacy` to try the original configuration wizard.
 
 For the original Korean setup wizard, run `dawon2mqtt dashboard --demo --legacy`. Its **설정 미리보기** tab generates a configuration preview in your browser. It never applies changes.
 
@@ -74,6 +81,8 @@ Run `dawon2mqtt dashboard --demo` and open [the status endpoint](http://127.0.0.
 The original `/status` endpoint is still available. To preview a trusted, self-contained build, run `dawon2mqtt dashboard --demo --ui-dir frontend/dist` after building the frontend. Only its `index.html` is served at `/`. The server does not expose other files from that directory. Restart the dashboard after changing the build.
 
 ## Isolated test broker
+
+This example creates a local broker and a sample inventory. It never configures a physical B530-W.
 
 For a Linux test environment with Docker Compose, create a disposable broker and adapter from the project root as an ordinary user.
 

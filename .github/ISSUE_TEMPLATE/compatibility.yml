@@ -1,24 +1,40 @@
 name: Device compatibility
-description: Device compatibility for dawon2mqtt
+description: Report a model, firmware or connection method
 body:
   - type: markdown
     attributes:
-      value: This is public. Remove identifiers, real addresses, credentials and raw logs.
-  - type: textarea
-    id: field0
+      value: |
+        This form is public. Omit identifiers, addresses, credentials, readings, screenshots and raw logs.
+        No need to reset or switch a plug. [What to check](https://github.com/lteawoo/dawon2mqtt/blob/main/docs/en/onboarding.md) · [한국어 안내](https://github.com/lteawoo/dawon2mqtt/blob/main/docs/ko/onboarding.md)
+  - type: input
+    id: model
     attributes:
-      label: Manufacturer, model and firmware
+      label: Exact model and firmware
+      description: Include the model suffix. Write unknown if the firmware is unavailable.
+      placeholder: B530-W, 2.01.58
+    validations:
+      required: true
+  - type: dropdown
+    id: evidence
+    attributes:
+      label: How did you check?
+      options:
+        - Public documentation
+        - Offline profile lookup or simulation
+        - Vendor app or SmartThings
+        - Existing MQTT reports
+        - Isolated hardware test
+        - Other or unknown
     validations:
       required: true
   - type: textarea
-    id: field1
+    id: results
     attributes:
-      label: Integration path and capabilities
-    validations:
-      required: true
-  - type: textarea
-    id: field2
-    attributes:
-      label: What was tested and what remains unknown
+      label: What did you observe?
+      description: Describe the connection path and any version of Dawon2MQTT used. Separate observed results from open questions.
+      placeholder: |
+        Setup and broker login — unknown
+        Live readings and reconnect — unknown
+        Existing app, control and restoration — untested
     validations:
       required: true

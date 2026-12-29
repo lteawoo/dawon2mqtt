@@ -1,5 +1,14 @@
 # 빠른 시작
 
+[처음으로](../../README.ko.md) · [English](../en/quickstart.md) · [초기 연결과 호환성](onboarding.md) · [시험과 복구](operations.md)
+
+## 데모 실행
+
+```sh
+git clone https://github.com/lteawoo/dawon2mqtt.git
+cd dawon2mqtt
+```
+
 Python 3.11 이상이 필요합니다. 내려받은 저장소의 최상위 폴더에서 실행하세요. Windows PowerShell에서는 두 번째 줄을 `.venv\Scripts\Activate.ps1`로 바꾸세요.
 
 ```sh
@@ -28,6 +37,8 @@ dawon2mqtt dashboard --demo
 **소비전력 합계**는 현재 유효한 소비전력만 더합니다. 기기별 소비전력이 `0 W`라면 측정값이 0이라는 뜻입니다. 유효한 값이 없으면 `—`로 표시합니다. **연결 진단**에서는 브로커 연결 상태와 모델별 지원 범위를 확인할 수 있습니다. 데모를 종료하려면 터미널에서 Ctrl+C를 누르세요.
 
 기존 설정 도구를 열려면 `dawon2mqtt dashboard --demo --legacy`를 실행하세요. **설정 미리보기** 탭에서 MQTT 설정을 미리 볼 수 있습니다. 기기나 서버 설정은 바뀌지 않습니다.
+
+기존 설정 도구는 `dawon2mqtt dashboard --demo --legacy`로 열 수 있습니다.
 
 ## 수집기를 시작하기 전
 
@@ -73,7 +84,23 @@ dawon2mqtt dashboard --setup-config local/practice.json --inventory integration/
 
 기존 `/status`도 계속 사용할 수 있습니다. 직접 빌드한 화면을 보려면 `dawon2mqtt dashboard --demo --ui-dir frontend/dist`를 실행하세요. 해당 폴더의 `index.html`만 `/`에서 열 수 있습니다. 화면 파일을 교체한 뒤에는 관리 화면을 다시 시작하세요.
 
-실물 플러그의 최초 연결이나 제어는 아직 검증되지 않았습니다. 현재 사용 중인 기기를 초기화하지 마세요. [독립 시험망 안내](../../README.ko.md#독립-시험망)와 [보안 주의사항](../../SECURITY.md)을 먼저 확인하세요.
+## 브로커만 시험하기
+
+Linux와 Docker Compose가 필요합니다. 일반 사용자 계정으로 프로젝트 폴더에서 실행하세요. 이 예제는 시험용 브로커와 기기 목록을 만듭니다. 실제 B530-W의 설정은 그대로 유지됩니다.
+
+```sh
+dawon2mqtt init-trial --device DAWONDNS-B530_W-000000000001
+export D2M_UID=$(id -u) D2M_GID=$(id -g)
+docker compose -f compose.trial.yaml up -d --build
+docker compose -f compose.trial.yaml exec trial-adapter dawon2mqtt status --health /tmp/health.json
+docker compose -f compose.trial.yaml down
+```
+
+브로커 연결이 완료된 후 `status`를 실행하세요. 실제 측정값이 없어도 정상입니다. 암호화되지 않은 시험용 브로커는 `127.0.0.1:21886`에서만 사용하세요. `trial/` 폴더는 공개하거나 재사용하지 마세요. 인증 정보는 임시 파일 시스템에 보관되며 브로커를 중지하면 플러그와 관찰자 암호가 바뀝니다.
+
+## 호환 메시지 받기
+
+이미 시험 브로커로 데이터를 보내는 플러그가 있다면 [Home Assistant 연결 방법](operations.md#home-assistant에-연결하기)과 [보안 주의사항](../../SECURITY.md)을 확인하세요. 실물 초기 설정과 제어는 아직 검증하지 않았습니다. 사용 중인 기기를 초기화하지 마세요.
 
 ## 패키지와 Docker
 
