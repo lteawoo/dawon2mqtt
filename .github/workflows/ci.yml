@@ -76,23 +76,45 @@ jobs:
           check_protocol() {
             docker compose exec -T trial-adapter dawon2mqtt protocol-check --health /tmp/health.json
           }
-          if check_protocol; then exit 1; fi
-          docker compose exec -T meter-broker sh -ec '
-            name=$(cat /settings/device)
-            publish() {
+          expect_stage() {
+            for i in {1..10}; do
+              rc=0
+              result=$(check_protocol) || rc=$?
+              if [ "$rc" = "$2" ] && jq -e --arg stage "$1" '.devices[0].stage == $stage' <<<"$result" >/dev/null; then
+                return 0
+              fi
+              sleep 1
+            done
+            echo "Timed out waiting for $1"
+            return 1
+          }
+          publish() {
+            docker compose exec -T meter-broker sh -ec '
+              name=$(cat /settings/device)
               mosquitto_pub -h 127.0.0.1 -u "$name" -P "$(cat /run/d2m/plug.txt)" -q 1 -t "dwd.v1/$name/iot-server/$1/json" -m "$2"
-            }
-            publish register "{\"sid\":1,\"msg\":{\"o\":\"rg\",\"e\":[{\"n\":\"/3/0/1\",\"sv\":\"PM-B530-W\"},{\"n\":\"/3/0/3\",\"sv\":\"2.01.58\"}]}}"
-            publish notify "{\"sid\":2,\"msg\":{\"o\":\"n\",\"e\":[{\"n\":\"/100/0/31\",\"sv\":\"false\"},{\"n\":\"/100/0/11\",\"sv\":\"0\"}]}}"
-          '
-          sleep 2
-          check_protocol
+            ' sh "$1" "$2"
+          }
+          expect_stage awaiting_input 1
+          register='{"sid":1,"msg":{"o":"rg","e":[{"n":"/3/0/1","sv":"PM-B530-W"},{"n":"/3/0/3","sv":"2.01.58"}]}}'
+          notify='{"sid":2,"msg":{"o":"n","e":[{"n":"/100/0/31","sv":"false"},{"n":"/100/0/11","sv":"0"}]}}'
+          publish notify "$notify"
+          expect_stage notify_before_register 1
+          publish register "${register/2.01.58/2.01.57}"
+          expect_stage wrong_firmware 1
+          publish register "$register"
+          expect_stage awaiting_readings 1
+          publish notify "$notify"
+          expect_stage receiving 0
           docker compose stop meter-broker
-          sleep 3
-          if docker compose exec -T trial-adapter dawon2mqtt status --health /tmp/health.json >/dev/null; then exit 1; fi
+          expect_stage broker_disconnected 1
           docker compose start meter-broker
           check_adapter
-          if check_protocol; then exit 1; fi
+          expect_stage awaiting_input 1
+          publish notify "$notify"
+          expect_stage notify_before_register 1
+          publish register "$register"
+          publish notify "$notify"
+          expect_stage receiving 0
           test -z "$(find trial -name '*.txt')"
 
   release:

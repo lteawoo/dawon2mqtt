@@ -10,6 +10,40 @@
 - [PowerManagerConfig 1.0.0](https://github.com/SeongSikChae/PowerManagerConfig/releases/tag/v1.0.0) tested 2.01.58 on an M130. Provisioning and server responses can differ by model.
 - The [example implementation](https://github.com/sugarkub/DawonWiFiOutletToHA/blob/main/dawon_to_ha.py) uses a shared B5X identifier and derives energy from power. A native cumulative kWh field remains unverified.
 
+## Inspect setup replies
+
+```sh
+dawon2mqtt setup-check --device B530-W --firmware 2.01.58
+```
+
+`unverified` and exit code 1 mean that no setup method has been confirmed for this model and firmware. The [B540-W 1.01.24 example](https://jjoon.net/2026/11/28/dawon-plug-local-mqtt/) uses direct MQTT settings. Neither that method nor the M130 setup mode is enabled for B530-W.
+
+The following fictional example uses a known reply format. No B530-W hardware was involved. To try it offline, save the three reply lines in `local/replies.txt`. Replace device addresses consistently with fictional ones, keeping distinct devices distinct. Exclude requests, account data and passwords.
+
+```text
+START_OK:000000000001#
+{"response":"OK","mac":"000000000001"}
+{"respone":"OK","mac":"000000000001"}
+```
+
+```sh
+dawon2mqtt setup-check --device B530-W --firmware 2.01.58 --replies local/replies.txt
+```
+
+This command reads a file only. `greeting_only` indicates the initial reply and `settings_acknowledged` indicates the settings reply. Even `connectap_acknowledged` cannot establish Wi-Fi connectivity. B530-W 2.01.58 still returns `pair_supported: false` and exit code 1. A change of device address produces an `identity_changed` stage. Malformed input returns exit code 2.
+
+## MQTT connection stages
+
+Check `stage` and `session` in `protocol-check`. Message counts reset each time the receiver reconnects to its broker. `notify_firmware` counts notifications containing a version field. The registration message must independently match the expected firmware.
+
+| Stage | Meaning |
+| --- | --- |
+| `broker_disconnected` / `awaiting_input` | Check receiver connectivity and trial topics. These states cannot establish whether the plug is connected. |
+| `notify_before_register` / `timesync_before_register` | Notifications or time requests preceded registration. Previous readings stay invalid. |
+| `invalid_registration` / `ambiguous_model` / `wrong_firmware` | Check the registration format, exact model and firmware. |
+| `awaiting_readings` / `awaiting_power` / `awaiting_relay` | One or both fresh readings are still missing after registration. |
+| `stale_readings` / `receiving` | At least one reading has expired, or both are fresh, respectively. |
+
 ## Disposable receiver
 
 Install the CLI using the [quickstart](quickstart.md). Run from the repository root in an isolated Linux environment. The device key is synthetic. Setup refuses to overwrite an existing `trial` directory. The broker listens on loopback by default.

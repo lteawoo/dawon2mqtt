@@ -37,6 +37,34 @@ class RegistrationTests(unittest.TestCase):
     def summary(self):
         return report(self.app.status(), self.now)
 
+    def test_session_progress_does_not_unlock_partial_identity(self):
+        def row():
+            return self.summary()["devices"][0]
+
+        d = self.first
+        self.assertEqual(row()["stage"], "awaiting_input")
+        self.feed(d, "notify", {"/3/0/3": "V2.01.58", "/100/0/11": 55, "/private": "hidden"})
+        self.assertEqual(row()["stage"], "notify_before_register")
+        self.assertEqual(row()["session"], {"notify": 1, "notify_firmware": 1, "notify_power": 1})
+        self.assertFalse(self.app.fresh(d, "power"))
+        self.assertNotIn("private", json.dumps(row()))
+        self.register(d)
+        self.assertEqual(row()["stage"], "awaiting_readings")
+        self.feed(d, "notify", {"/100/0/31": "true"})
+        self.assertEqual(row()["stage"], "awaiting_power")
+        self.feed(d, "notify", {"/100/0/11": 0})
+        self.assertEqual(row()["stage"], "receiving")
+        self.now += 31
+        self.assertEqual(row()["stage"], "stale_readings")
+        self.app.disconnect(self.app.src)
+        self.assertEqual(row()["stage"], "broker_disconnected")
+        self.app.connect(self.app.src)
+        self.assertEqual(row()["session"], {})
+        self.assertEqual(row()["stage"], "awaiting_input")
+        self.app.message(self.app.src, d.rx + "register/json", b"{}")
+        self.assertEqual(row()["stage"], "invalid_registration")
+        self.assertEqual(self.summary()["devices"][1]["stage"], "awaiting_input")
+
     def test_two_devices_and_zero(self):
         for d in self.app.devices:
             self.notify(d)

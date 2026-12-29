@@ -14,7 +14,24 @@ class Registration:
     def __init__(self, device):
         self.device = device
         self.counts = Counter()
+        self.restart()
+
+    def restart(self):
+        self.session = Counter()
         self.reset()
+
+    def record(self, kind, data):
+        # Keep only categories per source session, even for rejected input.
+        self.session[kind] += 1
+        if kind == "notify":
+            for path, name in (
+                ("/3/0/1", "model"),
+                ("/3/0/3", "firmware"),
+                ("/100/0/31", "relay"),
+                ("/100/0/11", "power"),
+            ):
+                if path in data:
+                    self.session["notify_" + name] += 1
 
     def reset(self, status="waiting"):
         self.state = status
@@ -66,6 +83,7 @@ class Registration:
     def summary(self):
         return {
             "state": self.state,
+            "session": dict(self.session),
             "topic_model": self.device.topic_model or self.device.model,
             "expected": self.device.expected_firmware,
             "registrations": self.counts["registrations"],
@@ -73,6 +91,30 @@ class Registration:
             "accepted": dict(self.fields),
             "unmapped_paths": dict(self.unmapped),
         }
+
+
+def _stage(source, state, session, fresh, accepted):
+    if not source:
+        return "broker_disconnected"
+    if state == "waiting":
+        if session.get("malformed_register"):
+            return "invalid_registration"
+        if session.get("notify"):
+            return "notify_before_register"
+        if session.get("timesync"):
+            return "timesync_before_register"
+        if session.get("malformed"):
+            return "invalid_message"
+        return "awaiting_input"
+    if state != "matched":
+        return state
+    if len(fresh) == 2:
+        return "receiving"
+    if all(accepted.get(k) for k in ("power", "relay")):
+        return "stale_readings"
+    if not fresh:
+        return "awaiting_readings"
+    return "awaiting_power" if "relay" in fresh else "awaiting_relay"
 
 
 def report(doc, now):
@@ -106,9 +148,29 @@ def report(doc, now):
             and field in row["current"]
             and row["age_s"][field] + age < row["ttl"]
         ]
+        session = {
+            key: value
+            for key, value in reg.get("session", {}).items()
+            if key
+            in {
+                "notify",
+                "register",
+                "timesync",
+                "malformed",
+                "malformed_register",
+                "notify_model",
+                "notify_firmware",
+                "notify_relay",
+                "notify_power",
+            }
+            and type(value) is int
+            and value > 0
+        }
         result.append(
             {
                 "position": index,
+                "stage": _stage(source, state, session, fresh, reg["accepted"]),
+                "session": session,
                 "registration": state if source else "disconnected",
                 "model": row["model"] if row["model"] in MODELS else "unknown",
                 "expected_firmware": reg["expected"]

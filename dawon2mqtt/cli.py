@@ -15,6 +15,7 @@ def main():
             "check",
             "doctor",
             "migration",
+            "setup-check",
             "protocol-check",
             "counter-check",
             "serve",
@@ -34,6 +35,7 @@ def main():
         ],
     )
     p.add_argument("--directory", default="trial")
+    p.add_argument("--replies", type=Path, help="sanitized setup replies for offline setup-check")
     p.add_argument("--host", default="192.168.43.1")
     p.add_argument("--device")
     p.add_argument("--firmware")
@@ -73,6 +75,27 @@ def main():
     args = p.parse_args()
     if args.topic_model and args.operation != "init-trial":
         p.error("--topic-model requires init-trial")
+    if args.replies and args.operation != "setup-check":
+        p.error("--replies requires setup-check")
+    if args.operation == "setup-check":
+        from .provisioning import inspect_replies
+        from .setup import _read
+
+        if args.path or args.scenario or args.broker or not args.device:
+            p.error("supply a model and firmware for offline inspection")
+        try:
+            raw = _read(args.replies, 4096) if args.replies else None
+            if args.replies and raw is None:
+                raise ValueError("missing replies")
+            result = inspect_replies(args.device, args.firmware, raw)
+        except (ValueError, TypeError, RecursionError, OSError):
+            p.error("check model, firmware and sanitized reply format")
+        print(json.dumps(result, indent=2))
+        if not result["pair_supported"] or (
+            args.replies and result["stage"] != "connectap_acknowledged"
+        ):
+            raise SystemExit(1)
+        return
     if args.operation == "onboard":
         if not args.device:
             p.error("provide model with --device")
