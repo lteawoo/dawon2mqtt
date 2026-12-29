@@ -26,10 +26,17 @@ def profile(model, firmware):
     return "experimental" if version and firmware == version else "passive"
 
 
+def _unique_keys(pairs):
+    obj = dict(pairs)
+    if len(obj) != len(pairs):
+        raise ValueError("ambiguous MQTT object")
+    return obj
+
+
 def parse(payload, kind):
     if not payload or len(payload) > 16384:
         raise ValueError("invalid size")
-    doc = json.loads(payload)
+    doc = json.loads(payload, object_pairs_hook=_unique_keys)
     if not isinstance(doc, dict) or not isinstance(doc.get("msg"), dict):
         raise TypeError("expected message")
     msg = doc["msg"]
@@ -113,6 +120,8 @@ class Device:
     ttl: int = 240
     control: bool = False
     sync_clock: bool = False
+    expected_firmware: str | None = None
+    topic_model: str | None = None
 
     def __post_init__(self):
         if (
@@ -122,6 +131,18 @@ class Device:
             or len(self.name) > 60
         ):
             raise ValueError("invalid device")
+        if self.topic_model is not None and not (
+            self.topic_model == "B5X" and self.model == "B530_W" and self.expected_firmware
+        ):
+            raise ValueError("shared B5X topics require a versioned B530-W trial")
+        if self.expected_firmware is not None and (
+            not isinstance(self.expected_firmware, str)
+            or not VERSION.fullmatch(self.expected_firmware)
+            or self.control
+            or self.poll
+            or self.sync_clock
+        ):
+            raise ValueError("firmware validation requires an exact version and read-only settings")
         if type(self.control) is not bool or type(self.sync_clock) is not bool:
             raise ValueError("use booleans")
         if type(self.ttl) is not int or not 30 <= self.ttl <= 86400:
@@ -140,12 +161,18 @@ class Device:
         return MODELS[self.model]
 
     @property
+    def topic_key(self):
+        if self.topic_model:
+            return "DAWONDNS-" + self.topic_model + "-" + self.key.rsplit("-", 1)[1]
+        return self.key
+
+    @property
     def tx(self):
-        return "dwd.v1/iot-server/" + self.key
+        return "dwd.v1/iot-server/" + self.topic_key
 
     @property
     def rx(self):
-        return "dwd.v1/" + self.key + "/iot-server/"
+        return "dwd.v1/" + self.topic_key + "/iot-server/"
 
 
 def discovery(device, root, field):

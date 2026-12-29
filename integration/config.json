@@ -23,6 +23,14 @@
       "ttl": 30,
       "control": true,
       "sync_clock": true
+    },
+    {
+      "alias": "spare",
+      "name": "Spare",
+      "key": "DAWONDNS-B530_W-000000000003",
+      "topic_model": "B5X",
+      "expected_firmware": "2.01.58",
+      "ttl": 30
     }
   ]
 }

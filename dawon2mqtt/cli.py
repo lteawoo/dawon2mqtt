@@ -14,6 +14,9 @@ def main():
         choices=[
             "check",
             "doctor",
+            "migration",
+            "protocol-check",
+            "counter-check",
             "serve",
             "status",
             "identify",
@@ -34,6 +37,9 @@ def main():
     p.add_argument("--host", default="192.168.43.1")
     p.add_argument("--device")
     p.add_argument("--firmware")
+    p.add_argument(
+        "--topic-model", choices=["B5X"], help="optional shared namespace for a versioned trial"
+    )
     p.add_argument("--path", choices=PATHS, help="offline onboarding context")
     p.add_argument("--scenario", choices=(*SCENARIOS, "setup"), help="offline exercise")
     p.add_argument("--broker")
@@ -65,6 +71,8 @@ def main():
     )
     p.add_argument("--apply-cleanup", action="store_true")
     args = p.parse_args()
+    if args.topic_model and args.operation != "init-trial":
+        p.error("--topic-model requires init-trial")
     if args.operation == "onboard":
         if not args.device:
             p.error("provide model with --device")
@@ -81,6 +89,34 @@ def main():
         return
     if args.path or args.scenario:
         p.error("--path and --scenario require onboard")
+    if args.operation == "migration":
+        from .migration import preflight
+
+        result = preflight(args.config, args.baseline)
+        print(json.dumps(result, indent=2))
+        if not result["ready"]:
+            raise SystemExit(1)
+        return
+    if args.operation == "protocol-check":
+        from .registration import report
+        from .setup import _read, _unique
+
+        try:
+            result = report(json.loads(_read(args.health), object_pairs_hook=_unique), time.time())
+        except (
+            OSError,
+            KeyError,
+            ValueError,
+            TypeError,
+            AttributeError,
+            OverflowError,
+            RecursionError,
+        ):
+            p.error("provide a fresh, valid collector health file")
+        print(json.dumps(result, indent=2))
+        if not result["receiving"]:
+            raise SystemExit(1)
+        return
     if args.operation == "doctor":
         from .doctor import diagnose
 
@@ -109,6 +145,17 @@ def main():
         if not args.device:
             p.error("provide model with --device")
         print(profile(args.device, args.firmware))
+        return
+    if args.operation == "counter-check":
+        from .counter import compare
+
+        try:
+            result = compare(sys.stdin)
+        except (ValueError, TypeError, OverflowError, RecursionError, ArithmeticError):
+            p.error("expected ordered JSON lines with a fixed unit and paired reference")
+        print(json.dumps(result, indent=2))
+        if result["verdict"] != "consistent_sample":
+            raise SystemExit(1)
         return
     if args.operation == "audit":
         print(
@@ -151,7 +198,10 @@ def main():
 
         if not args.device:
             p.error("supply a device key")
-        create(args.directory, args.device)
+        try:
+            create(args.directory, args.device, args.firmware, args.topic_model)
+        except (ValueError, OSError):
+            p.error("check device key, numeric firmware and unused trial directory")
         return
     if args.operation in ("identify", "pair"):
         from .pair import setup

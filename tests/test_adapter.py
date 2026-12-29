@@ -26,6 +26,7 @@ class Fake:
 class Checks(unittest.TestCase):
     def setUp(self):
         self.cfg = json.loads((Path(__file__).parents[1] / "integration/config.json").read_text())
+        self.cfg["devices"] = self.cfg["devices"][:2]
         self.src, self.dst = Fake(), Fake()
         self.now = 1800000000
         self.app = Adapter(self.cfg, self.src, self.dst, lambda: self.now)

@@ -341,7 +341,18 @@ class Setup:
                     d = devices[row["id"]]
                     selected.add(d.alias)
                     cfg["devices"].append(
-                        {"name": d.name, "alias": d.alias, "key": d.key, "ttl": d.ttl}
+                        {
+                            "name": d.name,
+                            "alias": d.alias,
+                            "key": d.key,
+                            "ttl": d.ttl,
+                            **({"topic_model": d.topic_model} if d.topic_model else {}),
+                            **(
+                                {"expected_firmware": d.expected_firmware}
+                                if d.expected_firmware
+                                else {}
+                            ),
+                        }
                     )
                 configure(cfg)
                 for role in ("source", "destination"):

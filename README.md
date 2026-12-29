@@ -1,6 +1,6 @@
 # Dawon2MQTT
 
-[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Compatibility](docs/en/onboarding.md) · [Discussions](https://github.com/lteawoo/dawon2mqtt/discussions)
+[한국어](README.ko.md) · [Quickstart](docs/en/quickstart.md) · [Compatibility](docs/en/onboarding.md) · [Discussions](https://github.com/lteawoo/dawon2mqtt/discussions) · [B530-W MQTT trial](docs/en/local-trial.md) · [HA migration](docs/en/migration.md)
 
 [![CI](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml) · Python 3.11+ · [Apache-2.0](LICENSE)
 

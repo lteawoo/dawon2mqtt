@@ -67,6 +67,10 @@ async def check():
             await asyncio.to_thread(plug.connect, "127.0.0.1", 21884, 20)
             plug.loop_start()
             await asyncio.sleep(1)
+            # Shared namespace alone cannot identify hardware. Synthetic only.
+            family = "DAWONDNS-B5X-000000000003"
+            send(family, "register", "rg", {"/3/0/1": "B5X", "/3/0/3": "2.01.58"})
+            send(family, "notify", "n", {"/100/0/11": "99", "/100/0/31": "true"})
             for key in keys:
                 send(
                     key,
@@ -97,7 +101,7 @@ async def check():
                 return {
                     s.entity_id: s.state
                     for s in h.states.async_all()
-                    if any(x in s.entity_id for x in ("desk", "work"))
+                    if any(x in s.entity_id for x in ("desk", "work", "spare"))
                 }
 
             print("states", states(), flush=True)
@@ -107,6 +111,22 @@ async def check():
             assert float(states()["sensor.work_factor"]) == 83
             assert states()["binary_sensor.desk_relay"] == "on"
             assert states()["switch.work_relay"] == "on"
+            send(family, "register", "rg", {"/3/0/1": "PM-B530-W", "/3/0/3": "V2.01.58"})
+            send(
+                family,
+                "notify",
+                "n",
+                {"/100/0/11": "14.25", "/100/0/31": "false", "/100/0/21": "44"},
+            )
+            await asyncio.sleep(4)
+            assert len(states()) == 12, states()
+            assert float(states()["sensor.spare_power"]) == 14.25
+            assert states()["binary_sensor.spare_relay"] == "off"
+            assert float(states()["sensor.desk_power"]) == 0
+            assert not any("energy" in name for name in states())
+            send(family, "notify", "n", {"/3/0/3": "1.01.24", "/100/0/11": "55"})
+            await asyncio.sleep(1)
+            assert states()["sensor.spare_power"] == "unavailable", states()
             await h.services.async_call(
                 "switch", "turn_off", {"entity_id": "switch.work_relay"}, blocking=True
             )

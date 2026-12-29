@@ -1,6 +1,6 @@
 # Connecting a plug
 
-[Home](../../README.md) · [한국어](../ko/onboarding.md) · [Quickstart](quickstart.md) · [Lab and recovery](operations.md)
+[Home](../../README.md) · [한국어](../ko/onboarding.md) · [Quickstart](quickstart.md) · [Lab and recovery](operations.md) · [B530-W MQTT trial](local-trial.md) · [HA migration](migration.md)
 
 **B530-W 2.01.58** has a reader for compatible MQTT reports. The adapter cannot set up its Wi-Fi or broker. Whether a local broker can coexist with the vendor service remains unknown.
 
