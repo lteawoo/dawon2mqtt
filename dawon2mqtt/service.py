@@ -166,7 +166,7 @@ class Adapter:
             self.replay_at.clear()
             self.last.clear()
             for registration in self.registrations.values():
-                registration.reset()
+                registration.restart()
             for meter in self.meters.values():
                 meter.disconnect()
             self.tick()
@@ -258,11 +258,17 @@ class Adapter:
             sid, data = parse(payload, kind)
         except (ValueError, TypeError, OverflowError, RecursionError):
             self.count["malformed"] += 1
+            if registration:
+                registration.session[
+                    "malformed_register" if kind == "register" else "malformed"
+                ] += 1
             if registration and kind == "register":
                 self.clear_readings(d)
                 self.fw.pop(d.alias, None)
                 registration.reset()
             return
+        if registration:
+            registration.record(kind, data)
         if kind == "register":
             self.clear_readings(d)
             model = str(data.get("/3/0/1", {}).get("sv", "")).replace("-", "_")

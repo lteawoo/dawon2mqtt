@@ -8,11 +8,12 @@ import socket
 import sys
 import time
 
-from .protocol import KEY, profile
+from .protocol import KEY, _unique_keys
+from .provisioning import acknowledgement, address, setup_profile
 
 
 def supports_setup(model, firmware):
-    return model == "B540_W" and profile(model, firmware) == "experimental"
+    return setup_profile(model, firmware)["pair_supported"]
 
 
 def wait_for(sock, pattern):
@@ -33,10 +34,7 @@ def wait_for(sock, pattern):
 def identify(sock):
     sock.sendall(b"[DUT<-PC] START\n")
     sock.sendall(b"hello tcp SUCCESS_CONNECT\n")
-    mac = wait_for(sock, rb"START_OK:([a-fA-F0-9:]{12,17})#").replace(":", "").lower()
-    if not re.fullmatch("[a-f0-9]{12}", mac):
-        raise ValueError("invalid device address")
-    return mac
+    return address(wait_for(sock, rb"START_OK:([a-fA-F0-9:]{12,17})#"))
 
 
 def provision(sock, expected, broker, port, ssid, password, key):
@@ -56,16 +54,15 @@ def provision(sock, expected, broker, port, ssid, password, key):
     ):
         raise ValueError("check Wi-Fi and broker field lengths")
     mac = identify(sock)
-    if expected.split("-")[-1] != mac:
+    if expected.split("-")[-1].lower() != mac:
         raise ValueError("different plug, no settings sent")
 
     def transmit(message):
         sock.sendall((json.dumps(message, separators=(",", ":")) + "\n").encode("ascii"))
-        response = json.loads(wait_for(sock, rb'(\{[^{}]*"respo(?:ne|nse)"[^{}]*\})'))
-        if (
-            response.get("respone", response.get("response")) != "OK"
-            or response.get("mac", "").replace(":", "").lower() != mac
-        ):
+        response = json.loads(
+            wait_for(sock, rb'(\{[^{}]*"respo(?:ne|nse)"[^{}]*\})'), object_pairs_hook=_unique_keys
+        )
+        if acknowledgement(response, mac) != "acknowledged":
             raise ConnectionError("unconfirmed device response")
 
     transmit(
