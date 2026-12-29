@@ -122,6 +122,41 @@ Reopen the dashboard with `--inventory local/found.json`. Recheck as the file ch
 
 ## Preview checklist
 
+### Evidence by capability
+
+**Verified** requires direct evidence from the physical model and firmware. **Tested** covers an isolated software test. **Experimental** means an opt-in implementation still needs hardware validation. **Unsupported** means the adapter does not implement that operation. **Unknown** means the available evidence cannot establish compatibility. No feature below has reached Verified.
+
+| Model and firmware | Capability | Evidence |
+| --- | --- | --- |
+| B530-W 2.01.58 | Parse synthetic registration and reports for relay state, W, V, A and power factor | Tested |
+| B530-W 2.01.58 | Initial setup, relay commands, polling and clock replies | Unsupported |
+| B530-W 2.01.58 | Direct reporting, timing, accuracy and simultaneous vendor app access | Unknown |
+| B530-WE and B540-WE | Receive-only profile with unverified firmware compatibility | Unknown |
+| B540-W 1.01.24 | Setup and opt-in control, polling and clock replies | Experimental |
+| Simulated B530-W and B540-W | MQTT Discovery, field expiry and reconnect | Tested |
+| All models | Meaning and units of `/100/0/21` | Unknown |
+| All models | Publishing inferred energy to HA statistics | Unsupported |
+
+A SmartThings export can help check timing and counter behavior. It cannot establish that the plug emits compatible `register` or `notify` packets. Keep working devices on their existing servers. Use only synthetic data for public examples.
+
+### Check sparse measurements offline
+
+`dawon2mqtt simulate --interval 600 --seconds 3600 --size 1` sends synthetic reports to an in-memory test adapter every ten virtual minutes. Omitting `--interval` runs the original outage scenario.
+
+For a single device, pipe one JSON object per line into `dawon2mqtt audit --mode total`. Use `total` only for a known cumulative kWh stream. Use `unknown` otherwise. Both timestamps are Unix seconds.
+
+```jsonl
+{"field":"power","unit":"W","at":100,"seen":101,"value":0}
+{"field":"power","unit":"W","at":100,"seen":701,"value":0}
+{"field":"power","unit":"W","at":1300,"seen":1301,"value":210}
+```
+
+`timing` counts three observations and two measurements. Maximum observation and measurement gaps are 600 and 1200 seconds respectively. The gap exceeds 120 seconds, so `power_coverage` is 0 and `estimated_kwh` is null. Coverage is the fraction of time integrated between the first and last accepted power readings. With fewer than two readings it is null. The live adapter starts a new interval when switching between device and receipt timestamps.
+
+In total mode, `counter_decreases` counts downward steps between accepted readings. `possible_rounding` counts readings up to 0.0001 kWh below the running maximum, including the supplied baseline. The cause remains unknown. A device clock ahead by up to 20 seconds or a reversal of observation time keeps migration on hold. Larger clock leads invalidate the input.
+
+### Rehearse recovery
+
 Use a private, empty directory for the output files. From the project root, create `local/` if needed. These commands run without a broker and never operate a relay. Choose new filenames each time.
 
 ```sh

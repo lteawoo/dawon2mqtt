@@ -59,6 +59,42 @@ class Checks(unittest.TestCase):
         self.power("0")
         self.assertTrue(self.app.fresh(self.desk, "power"))
 
+    def test_estimate_never_bridges_different_clocks(self):
+        meter = self.app.meters[self.desk.alias]
+
+        def stamped(offset):
+            self.feed(
+                self.desk, "notify", "n", [{"n": "/100/0/11", "sv": 1000, "ti": self.now + offset}]
+            )
+
+        stamped(10)
+        self.now += 2
+        self.power(0)
+        self.now += 10
+        self.power(0)
+        self.assertEqual(meter.covered, 10)
+        self.assertEqual(meter.integral, 0)
+        self.now += 5
+        stamped(0)
+        self.assertEqual(meter.covered, 10)
+        self.now += 9
+        stamped(0)
+        self.assertEqual(meter.covered, 19)
+        self.assertAlmostEqual(meter.integral, 0.0025)
+
+    def test_lagging_clock_after_receipt_only_sample(self):
+        self.power(0)
+        self.now += 5
+        stamp = self.now - 10
+        key = self.desk.alias, "power"
+        for delta, value in [(0, 180), (-1, 4), (0, 9)]:
+            self.feed(
+                self.desk, "notify", "n", [{"n": "/100/0/11", "sv": value, "ti": stamp + delta}]
+            )
+        self.assertEqual(self.app.last[key], (180, stamp, stamp))
+        self.assertEqual(self.app.count["old"], 2)
+        self.assertEqual(self.app.meters[self.desk.alias].covered, 0)
+
     def test_bad_numbers(self):
         for v in ("-1", "nan", "inf", None, True, []):
             self.power(v)

@@ -35,9 +35,11 @@ class Sink:
         pass
 
 
-def simulate(seconds=3600, size=2):
+def simulate(seconds=3600, size=2, interval=None):
     if not 1 <= size <= 64 or not 1 <= seconds <= 604800:
         raise ValueError("invalid simulation size")
+    if interval is not None and not 30 <= interval <= 86400:
+        raise ValueError("simulation interval must be 30 to 86400 seconds")
     cfg = {
         "instance": "demo",
         "source": {"host": "localhost", "port": 1883},
@@ -52,7 +54,7 @@ def simulate(seconds=3600, size=2):
             for i in range(size)
         ],
     }
-    now = int(time.time()) - seconds
+    start = now = int(time.time()) - seconds
     app = Adapter(cfg, Sink(), Sink(), lambda: now)
     app.connect(app.src)
     app.connect(app.dst)
@@ -65,9 +67,10 @@ def simulate(seconds=3600, size=2):
                 1, "rg", [{"n": "/3/0/1", "sv": d.model}, {"n": "/3/0/3", "sv": version}]
             ).encode(),
         )
-    for step in range(seconds // 30 + 1):
+    for step, elapsed in enumerate(range(0, seconds + 1, interval or 30)):
+        now = start + elapsed
         for i, d in enumerate(app.devices):
-            if i % 2 == 0 and 4 <= step % 100 < 90:
+            if interval is None and i % 2 == 0 and 4 <= step % 100 < 90:
                 continue
             values = {
                 "11": (step * 7 + i) % 180,
@@ -88,8 +91,8 @@ def simulate(seconds=3600, size=2):
         if step % 400 == 399:
             app.disconnect(app.dst)
             app.connect(app.dst)
-        now += 30
-    now -= 30
+    now = start + seconds
+    app.tick()
     return app.status() | {"demo": True}
 
 
