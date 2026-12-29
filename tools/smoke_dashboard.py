@@ -41,6 +41,15 @@ def verify():
                     time.sleep(0.1)
             if actual != page:
                 raise RuntimeError("Dashboard did not serve the bundled HTML")
+            models = json.loads(get(port, "/api/v1/onboarding", "application/json"))["models"]
+            if (
+                models["B530_W"]["setup"] is not None
+                or not models["B540_W"]["setup"]["passed"]
+                or not all(
+                    ex["passed"] for item in models.values() for ex in item["exercises"].values()
+                )
+            ):
+                raise RuntimeError("Unexpected offline onboarding results")
             data = json.loads(get(port, "/api/v1/status", "application/json"))
             if (
                 data["schema"] != 1

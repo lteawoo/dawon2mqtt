@@ -13,14 +13,17 @@ SLUG = re.compile("[a-z][a-z0-9_]{0,39}")
 VERSION = re.compile(r"[0-9]{1,2}(?:\.[0-9]{1,4}){2}")
 
 
-def profile(model, firmware):
+def model_code(model):
     model = model.upper().replace("-", "").replace("_", "").removeprefix("PM")
-    for code, spec in MODELS.items():
-        if code.replace("_", "") == model:
-            if spec.experimental_firmware and firmware == spec.experimental_firmware:
-                return "experimental"
-            return "passive"
-    return "unsupported"
+    return next((code for code in MODELS if code.replace("_", "") == model), None)
+
+
+def profile(model, firmware):
+    code = model_code(model)
+    if not code:
+        return "unsupported"
+    version = MODELS[code].experimental_firmware
+    return "experimental" if version and firmware == version else "passive"
 
 
 def parse(payload, kind):

@@ -32,7 +32,7 @@ dawon2mqtt profile --device B530W --firmware 2.01.58
 dawon2mqtt dashboard --demo
 ```
 
-`passive` is the result of an offline profile lookup. Open [the demo](http://127.0.0.1:8766/) on the same computer. Press Ctrl+C to stop.
+`passive` is the result of an offline profile lookup. Open [the demo](http://127.0.0.1:8766/) on the same computer. Select **Device setup → Check plug compatibility** to [simulate a disconnect and recovery](docs/en/onboarding.md#check-compatibility). Press Ctrl+C to stop.
 
 ![Demo dashboard showing simulated devices and readings](docs/en/dashboard.png)
 

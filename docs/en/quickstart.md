@@ -111,6 +111,22 @@ Read the [security guidance](../../SECURITY.md) before using experimental settin
 
 After building the UI, run `python -m pip wheel . --no-deps`. The wheel includes the dashboard and requires only Python at runtime. Docker builds the dashboard in a separate Node stage. The default container runs the collector only. To use the dashboard with a container, mount a private host directory for the report, update the collector and health check paths together, and start the dashboard on the host with `--health` pointing to the shared file. Keep port 8766 private.
 
+### Check a local image offline
+
+From the repository root, build the image with network access for dependencies. Run the check with networking disabled. The output should include `"action": "keep"` and `"passed": true`. This starts no collector and needs no configuration volume.
+
+```sh
+docker build -t dawon2mqtt:local .
+docker run --rm --read-only --network none dawon2mqtt:local onboard --device B530-W --firmware 2.01.58 --scenario reconnect
+```
+
+| Symptom | Check |
+| --- | --- |
+| No compatibility guide | Rebuild the frontend before installing the Python package. Omit `--legacy` and open the local dashboard instead of the standalone HTML file. |
+| No devices found | Check [incoming reports](onboarding.md#check-the-report-path) and allow time for a new sample. |
+| A dash instead of 0 W | Check collector freshness and the measurement age. A dash does not indicate a powered-off plug. |
+| Broker connection only | Confirm a new per-device reading before connecting a test Home Assistant instance. |
+
 ## Connections and unlinking
 
 The dashboard is read-only by default. Use a private directory and start with `--setup-config`. In **Device setup → New MQTT connection**, enter a name, host, port and optional account. Remote brokers require a PEM CA certificate. Demo mode never accepts credentials.

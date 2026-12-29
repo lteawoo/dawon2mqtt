@@ -8,7 +8,11 @@ import socket
 import sys
 import time
 
-from .protocol import KEY
+from .protocol import KEY, profile
+
+
+def supports_setup(model, firmware):
+    return model == "B540_W" and profile(model, firmware) == "experimental"
 
 
 def wait_for(sock, pattern):
@@ -96,7 +100,8 @@ def setup(args):
         return
     if not sys.stdin.isatty():
         raise ValueError("interactive setup required")
-    if not args.device or not args.broker or args.firmware != "1.01.24":
+    key = KEY.fullmatch(args.device or "")
+    if not key or not args.broker or not supports_setup(key[1], args.firmware):
         raise ValueError("set device, broker and supported firmware 1.01.24")
     print("Only use a spare, disconnected B540_W. This replaces Wi-Fi and server settings.")
     if input("Type the complete device key to confirm: ").strip() != args.device:

@@ -1,4 +1,5 @@
 import { recoverChoices } from "./recovery";
+import { ConnectionGuide, GuideButton } from "./onboarding";
 import { BrokerForm } from "./broker";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -29,6 +30,8 @@ type Props = {
   en: boolean;
   name: (id: string) => string;
   close: () => void;
+  guiding: boolean;
+  openGuide: () => void;
 };
 const labels: Record<string, [string, string]> = {
   profiles: ["MQTT 연결 설정", "Broker profiles"],
@@ -54,7 +57,7 @@ function required(d: Candidate, k: string) {
     (d.origin === "ha" && k === "shade" && d.fields.includes("position"))
   );
 }
-export function Wizard({ doc, en, name, close }: Props) {
+export function Wizard({ doc, en, name, close, guiding, openGuide }: Props) {
   const t = (ko: string, enText: string) => (en ? enText : ko);
   const bridge = doc.product === "bridge";
   const [start] = useState(() => fixture(doc.product, en));
@@ -71,6 +74,12 @@ export function Wizard({ doc, en, name, close }: Props) {
   const [remove, detach] = useState<string[]>([]),
     [profile, selectProfile] = useState("");
   const [recovered, report] = useState("");
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (restoreFocus.current && !guiding)
+      panel.current?.querySelector<HTMLButtonElement>(".guide-entry")?.focus();
+    restoreFocus.current = guiding;
+  }, [guiding]);
   const [editing, editor] = useState(false);
   const rows = db?.devices ?? [];
   const baseline = rows.filter((d) => d.selected).length;
@@ -170,6 +179,7 @@ export function Wizard({ doc, en, name, close }: Props) {
       profile ||
       busy ||
       error ||
+      guiding ||
       editing ||
       count > 0
     )
@@ -195,7 +205,7 @@ export function Wizard({ doc, en, name, close }: Props) {
       stopped = true;
       clearInterval(timer);
     };
-  }, [demo, db, step, profile, busy, error, editing, count]);
+  }, [demo, db, step, profile, busy, error, guiding, editing, count]);
   const blocked = checks.some(
     (c) =>
       c.status === "error" &&
@@ -279,6 +289,7 @@ export function Wizard({ doc, en, name, close }: Props) {
             "변경 사항을 확인할 수 없습니다. 설정을 다시 불러오세요.",
             "Could not verify the result. Reload the configuration.",
           );
+  if (guiding) return <ConnectionGuide en={en} back={() => history.back()} />;
   if (editing && db)
     return (
       <div className="setup">
@@ -309,6 +320,10 @@ export function Wizard({ doc, en, name, close }: Props) {
           )}
         </div>
       )}
+      {!bridge &&
+        step === 0 &&
+        location.protocol !== "file:" &&
+        !import.meta.env.DEV && <GuideButton en={en} open={openGuide} />}
       {recovered && step === 0 && (
         <div className="demo-note" role="status">
           <RefreshCw />
@@ -355,8 +370,8 @@ export function Wizard({ doc, en, name, close }: Props) {
                       "Skip if already configured.",
                     )
                   : t(
-                      "기기 설정에서 연결을 추가하고 저장하세요.",
-                      "Add a connection in Device setup and save.",
+                      "현재 관리 화면을 Ctrl+C로 종료하고 아래 명령으로 다시 실행하세요. 기기 설정에서 MQTT 연결을 저장하세요.",
+                      "Stop the dashboard with Ctrl+C and restart it with this command. Save the MQTT connection in Device setup.",
                     )}
               </small>
               <code>
@@ -379,13 +394,27 @@ export function Wizard({ doc, en, name, close }: Props) {
                     )}
               </small>
               <code>
-                {bridge
-                  ? "capbridge sample-inventory local/sample.json"
-                  : "dawon2mqtt discover -c local/config.json --output local/found.json --seconds 180"}
+                {bridge ? (
+                  "capbridge sample-inventory local/sample.json"
+                ) : (
+                  <>
+                    dawon2mqtt discover -c local/config.json{" "}
+                    <span>--output local/found.json</span>{" "}
+                    <span>--seconds 180</span>
+                  </>
+                )}
               </code>
             </li>
             <li>
               <b>{t("관리 화면 다시 시작", "Restart the dashboard")}</b>
+              {!bridge && (
+                <small>
+                  {t(
+                    "기기 목록을 만든 뒤 관리 화면만 종료하고 아래 명령으로 다시 실행하세요.",
+                    "Once the inventory is ready, stop only the dashboard and restart it with the command below.",
+                  )}
+                </small>
+              )}
               <code>
                 {bridge
                   ? "capbridge dashboard --setup-config local/config.json --inventory local/sample.json"

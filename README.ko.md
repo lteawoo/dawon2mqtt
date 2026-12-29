@@ -32,7 +32,7 @@ dawon2mqtt profile --device B530W --firmware 2.01.58
 dawon2mqtt dashboard --demo
 ```
 
-`passive`는 입력한 모델의 지원 범위를 조회한 결과입니다. 같은 컴퓨터에서 [데모](http://127.0.0.1:8766/)를 열고, 다 봤으면 터미널에서 Ctrl+C를 누르세요.
+`passive`는 입력한 모델의 지원 범위를 조회한 결과입니다. 같은 컴퓨터에서 [데모](http://127.0.0.1:8766/)를 열고 **기기 설정 → 내 플러그 연결 방법 확인**을 선택하세요. 가상 기기로 [연결이 끊겼다가 복구되는 과정](docs/ko/onboarding.md#연결-방법-확인하기)을 볼 수 있습니다. 종료하려면 터미널에서 Ctrl+C를 누르세요.
 
 ![모의 기기와 측정값을 표시한 관리 화면](docs/ko/dashboard.png)
 
