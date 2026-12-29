@@ -6,8 +6,8 @@ from pathlib import Path
 from .protocol import Device
 
 
-def create(directory, key):
-    d = Device("plug", "Plug", key, ttl=600)
+def create(directory, key, firmware=None, topic_model=None):
+    d = Device("plug", "Plug", key, ttl=600, expected_firmware=firmware, topic_model=topic_model)
     root = Path(directory)
     root.mkdir(mode=0o700, exist_ok=False)
 
@@ -29,7 +29,7 @@ log_type error
     )
     write(
         "acl",
-        f"""user {key}
+        f"""user {d.topic_key}
 topic write {d.rx}#
 topic read {d.tx}
 topic read {d.tx}/#
@@ -63,5 +63,9 @@ topic read homeassistant/+/dawon2mqtt_trial_plug/+/config
         "destination": broker("reporter"),
         "devices": [{"alias": d.alias, "name": d.name, "key": key, "ttl": 600}],
     }
+    if firmware:
+        config["devices"][0]["expected_firmware"] = firmware
+    if topic_model:
+        config["devices"][0]["topic_model"] = topic_model
     write("config.json", json.dumps(config, indent=2))
-    write("device", key + "\n")
+    write("device", d.topic_key + "\n")

@@ -52,7 +52,7 @@ jobs:
       - name: Check disposable credentials and broker recovery
         run: |
           export D2M_UID=$(id -u) D2M_GID=$(id -g)
-          docker run --rm --network none --user "$D2M_UID:$D2M_GID" -v "$PWD:/work" smoke init-trial --directory /work/trial --device DAWONDNS-B530_W-000000000001
+          docker run --rm --network none --user "$D2M_UID:$D2M_GID" -v "$PWD:/work" smoke init-trial --directory /work/trial --device DAWONDNS-B530_W-000000000001 --firmware 2.01.58 --topic-model B5X
           cat > "$RUNNER_TEMP/offline.yaml" <<'YAML'
           services:
             meter-broker:
@@ -73,11 +73,26 @@ jobs:
             return 1
           }
           check_adapter
+          check_protocol() {
+            docker compose exec -T trial-adapter dawon2mqtt protocol-check --health /tmp/health.json
+          }
+          if check_protocol; then exit 1; fi
+          docker compose exec -T meter-broker sh -ec '
+            name=$(cat /settings/device)
+            publish() {
+              mosquitto_pub -h 127.0.0.1 -u "$name" -P "$(cat /run/d2m/plug.txt)" -q 1 -t "dwd.v1/$name/iot-server/$1/json" -m "$2"
+            }
+            publish register "{\"sid\":1,\"msg\":{\"o\":\"rg\",\"e\":[{\"n\":\"/3/0/1\",\"sv\":\"PM-B530-W\"},{\"n\":\"/3/0/3\",\"sv\":\"2.01.58\"}]}}"
+            publish notify "{\"sid\":2,\"msg\":{\"o\":\"n\",\"e\":[{\"n\":\"/100/0/31\",\"sv\":\"false\"},{\"n\":\"/100/0/11\",\"sv\":\"0\"}]}}"
+          '
+          sleep 2
+          check_protocol
           docker compose stop meter-broker
           sleep 3
           if docker compose exec -T trial-adapter dawon2mqtt status --health /tmp/health.json >/dev/null; then exit 1; fi
           docker compose start meter-broker
           check_adapter
+          if check_protocol; then exit 1; fi
           test -z "$(find trial -name '*.txt')"
 
   release:

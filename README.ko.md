@@ -1,6 +1,6 @@
 # Dawon2MQTT
 
-[English](README.md) · [빠른 시작](docs/ko/quickstart.md) · [초기 연결과 호환성](docs/ko/onboarding.md) · [질문과 토론](https://github.com/lteawoo/dawon2mqtt/discussions)
+[English](README.md) · [빠른 시작](docs/ko/quickstart.md) · [초기 연결과 호환성](docs/ko/onboarding.md) · [질문과 토론](https://github.com/lteawoo/dawon2mqtt/discussions) · [B530-W 수신 시험](docs/ko/local-trial.md) · [HA 전환 점검](docs/ko/migration.md)
 
 [![CI](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lteawoo/dawon2mqtt/actions/workflows/ci.yml) · Python 3.11+ · [Apache-2.0](LICENSE)
 

@@ -24,6 +24,7 @@ from .protocol import (
     readings,
     relay_request,
 )
+from .registration import Registration
 
 
 def configure(cfg):
@@ -84,6 +85,7 @@ class Adapter:
         self.fields = set()
         self.fw = {}
         self.mismatched = set()
+        self.registrations = {d.alias: Registration(d) for d in self.devices if d.expected_firmware}
         self.next = {}
         self.pending = {}
         self.count = Counter()
@@ -94,7 +96,17 @@ class Adapter:
         self.water = {}
         self.dirty = False
         self.identity = hashlib.sha256(
-            json.dumps([self.root, [(d.alias, d.key) for d in self.devices]]).encode()
+            json.dumps(
+                [
+                    self.root,
+                    [
+                        (d.alias, d.key, d.expected_firmware, d.topic_model)
+                        if d.expected_firmware
+                        else (d.alias, d.key)
+                        for d in self.devices
+                    ],
+                ]
+            ).encode()
         ).hexdigest()
 
     def checkpoint(self, path, restore=False):
@@ -153,6 +165,8 @@ class Adapter:
             self.enabled.clear()
             self.replay_at.clear()
             self.last.clear()
+            for registration in self.registrations.values():
+                registration.reset()
             for meter in self.meters.values():
                 meter.disconnect()
             self.tick()
@@ -201,6 +215,16 @@ class Adapter:
             return False
         return self.src.publish(d.tx, payload, qos=0, retain=False).rc == 0
 
+    def clear_readings(self, d):
+        self.meters[d.alias].disconnect()
+        self.dirty = True
+        self.enabled.discard(d.alias)
+        self.pending.pop(d.alias, None)
+        for field in d.spec.by_key:
+            self.last.pop((d.alias, field), None)
+            if (d.alias, field) in self.reported:
+                self.publish_value(d, field)
+
     def message(self, client, topic, payload, retained=False, duplicate=False):
         if retained or duplicate or client not in self.ready:
             self.count["ignored"] += 1
@@ -229,32 +253,47 @@ class Adapter:
         if topic not in self.routes:
             return
         d, kind = self.routes[topic]
+        registration = self.registrations.get(d.alias)
         try:
             sid, data = parse(payload, kind)
         except (ValueError, TypeError, OverflowError, RecursionError):
             self.count["malformed"] += 1
+            if registration and kind == "register":
+                self.clear_readings(d)
+                self.fw.pop(d.alias, None)
+                registration.reset()
             return
         if kind == "register":
-            self.meters[d.alias].disconnect()
-            self.dirty = True
-            self.enabled.discard(d.alias)
-            self.pending.pop(d.alias, None)
-            for field in d.spec.by_key:
-                self.last.pop((d.alias, field), None)
-                if (d.alias, field) in self.reported:
-                    self.publish_value(d, field)
+            self.clear_readings(d)
             model = str(data.get("/3/0/1", {}).get("sv", "")).replace("-", "_")
             version = str(data.get("/3/0/3", {}).get("sv", ""))
+            if registration:
+                version = version[1:] if version.startswith(("V", "v")) else version
+                registration.register(model, version)
             self.fw[d.alias] = version if VERSION.fullmatch(version) else "unknown"
             if (model or d.alias in self.mismatched) and model not in (d.model, "PM_" + d.model):
                 self.mismatched.add(d.alias)
                 self.count["model_conflict"] += 1
                 return
             self.mismatched.discard(d.alias)
-            if model in (d.model, "PM_" + d.model) and profile(d.model, version) == "experimental":
+            if registration and registration.state != "matched":
+                self.count["registration_rejected"] += 1
+                return
+            if (
+                not registration
+                and model in (d.model, "PM_" + d.model)
+                and profile(d.model, version) == "experimental"
+            ):
                 self.enabled.add(d.alias)
                 self.next[d.alias] = 0
             self.count["registered"] += 1
+            return
+        if registration and registration.conflicts(data):
+            self.clear_readings(d)
+            self.fw.pop(d.alias, None)
+            self.count["registration_rejected"] += 1
+        if registration and registration.state != "matched":
+            registration.counts["blocked"] += 1
             return
         if d.alias in self.mismatched:
             return
@@ -262,6 +301,8 @@ class Adapter:
             if d.sync_clock and d.alias in self.enabled:
                 self.send(d, clock_reply(sid, now))
             return
+        if registration:
+            registration.observe(data)
         if "/100/0/21" in data:
             self.count["unclassified_energy"] += 1
         for k, (value, stamp) in readings(data, now, d.spec).items():
@@ -285,6 +326,8 @@ class Adapter:
             meter.sample(k, value, stamp if stamp is not None else now, now, d.ttl)
             self.last[key] = (value, stamp if stamp is not None else now, stamp)
             self.count["accepted"] += 1
+            if registration:
+                registration.fields[k] += 1
             if k == "relay" and d.alias in self.pending and self.pending[d.alias][0] == value:
                 self.pending.pop(d.alias)
                 self.count["confirmed"] += 1
@@ -346,6 +389,11 @@ class Adapter:
                         }
                     ),
                     "firmware": self.fw.get(d.alias),
+                    **(
+                        {"registration": self.registrations[d.alias].summary()}
+                        if d.alias in self.registrations
+                        else {}
+                    ),
                     "active_profile": d.alias in self.enabled,
                     "model_conflict": d.alias in self.mismatched,
                     "writable": d.control

@@ -1,6 +1,6 @@
 # 초기 연결과 호환성
 
-[처음으로](../../README.ko.md) · [English](../en/onboarding.md) · [빠른 시작](quickstart.md) · [시험과 복구](operations.md)
+[처음으로](../../README.ko.md) · [English](../en/onboarding.md) · [빠른 시작](quickstart.md) · [시험과 복구](operations.md) · [B530-W 수신 시험](local-trial.md) · [HA 전환 점검](migration.md)
 
 **B530-W 2.01.58**은 기존 MQTT 메시지를 읽는 기능만 구현돼 있습니다. 이 프로그램으로 플러그에 Wi-Fi와 서버 정보를 새로 등록할 수 없습니다. 제조사 앱과 로컬 서버를 동시에 쓸 수 있는지도 확인되지 않았습니다.
 
